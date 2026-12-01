@@ -3,7 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\VerifyEmail;
+use App\Notifications\VerifyEmailQueued;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Volt\Volt;
@@ -43,7 +43,7 @@ class RegistrationTest extends TestCase
         $user = User::where('email', 'test@gmail.com')->firstOrFail();
 
         $this->assertFalse($user->hasVerifiedEmail());
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, VerifyEmailQueued::class);
         $this->assertSame('customer', $user->role);
         $this->assertSame('081234567890', $user->phone);
         $this->assertSame('1234567890123456', $user->nik);
@@ -197,6 +197,6 @@ class RegistrationTest extends TestCase
         $this->assertSame('pending', $vendor->status);
         $this->assertSame('Bandung', $vendor->city);
 
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, VerifyEmailQueued::class);
     }
 }

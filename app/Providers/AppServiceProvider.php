@@ -34,17 +34,14 @@ class AppServiceProvider extends ServiceProvider
         Blade::anonymousComponentPath(resource_path('views/layouts'), 'layouts');
 
         VerifyEmail::createUrlUsing(function ($notifiable) {
-            $relativeUrl = URL::temporarySignedRoute(
+            return URL::temporarySignedRoute(
                 'verification.verify',
                 Carbon::now()->addMinutes(120),
                 [
                     'id' => $notifiable->getKey(),
                     'hash' => sha1($notifiable->getEmailForVerification()),
                 ],
-                absolute: false
             );
-
-            return url($relativeUrl);
         });
     }
 

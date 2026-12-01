@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\VerifyEmailQueued;
 use App\Traits\HasRoles;
 use Illuminate\Auth\MustVerifyEmail as MustVerifyEmailTrait;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -46,6 +47,14 @@ class User extends Authenticatable implements MustVerifyEmail
             'is_active' => 'boolean',
             'cart' => 'array',
         ];
+    }
+
+    /**
+     * Kirim notifikasi verifikasi email via queue agar tidak memblokir HTTP response.
+     */
+    public function sendEmailVerificationNotification(): void
+    {
+        $this->notify(new VerifyEmailQueued);
     }
 
     public function isActive(): bool

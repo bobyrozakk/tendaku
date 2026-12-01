@@ -91,10 +91,14 @@ class RegisterForm extends Form
         $validated['password'] = Hash::make($validated['password']);
         $validated['role'] = 'customer';
 
-        event(new Registered($user = User::create($validated)));
+        $user = User::create($validated);
 
         Auth::login($user);
         app(CartService::class)->syncOnLogin($user);
+
+        // Event dikirim setelah login agar session sudah commit sebelum redirect.
+        // VerifyEmailQueued mengantri pengiriman SMTP sehingga tidak memblokir HTTP response.
+        event(new Registered($user));
 
         return $user;
     }
@@ -178,9 +182,10 @@ class RegisterForm extends Form
                 'is_active' => true,
             ]);
 
-            event(new Registered($user));
-
             Auth::login($user);
+
+            // Event dikirim setelah login — sama seperti storeCustomer.
+            event(new Registered($user));
 
             return $user;
         });
