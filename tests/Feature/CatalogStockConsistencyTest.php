@@ -51,12 +51,18 @@ class CatalogStockConsistencyTest extends TestCase
     {
         $item = $this->createProduct($units);
         $label = $units > 0 ? "Stok: {$units} Unit" : 'Tidak tersedia pada periode ini';
+        $detailUrl = route('customer.product.show', [
+            'id' => $item->id,
+            'start_date' => '2026-11-17',
+            'end_date' => '2026-11-18',
+        ]);
 
         $this->get(route('home'))->assertOk()->assertSeeText($item->name)
             ->assertSeeText($item->vendor->name)->assertSeeText($label)
             ->assertSeeText('17 Nov 2026')->assertSeeText('18 Nov 2026');
-        $this->get(route('customer.catalog.index'))->assertOk()->assertSeeText($label)
-            ->assertSeeText('17 Nov 2026')->assertSeeText('18 Nov 2026');
+        $this->get(route('customer.catalog.index'))->assertOk()->assertSeeText($item->name)
+            ->assertSeeText($item->vendor->name)->assertSeeText($label)
+            ->assertSee($detailUrl);
         $this->get(route('customer.product.show', $item->id))->assertOk()->assertSeeText($label);
     }
 
