@@ -42,7 +42,21 @@
         <header class="flex flex-col gap-6 border-b-2 border-darkbrown-800 pb-6 sm:flex-row sm:items-start sm:justify-between">
             <div>
                 <div class="flex items-center gap-3">
-                    <x-application-logo size="md" />
+                    <img
+                        src="{{ asset('images/Logo.svg') }}"
+                        alt="Tendaku"
+                        class="h-14 w-auto"
+                        width="56"
+                        height="56"
+                    >
+                    <span class="flex flex-col leading-none">
+                        <span class="text-xl font-black tracking-tight text-darkbrown-900">
+                            TENDA<span class="text-avocado-600">KU</span>
+                        </span>
+                        <span class="mt-1 text-[9px] font-semibold uppercase tracking-widest text-goldenrod-800">
+                            Outdoor Rental
+                        </span>
+                    </span>
                 </div>
                 <p class="mt-3 max-w-xs text-xs leading-relaxed text-darkbrown-500">
                     Tendaku — Platform persewaan tenda &amp; perlengkapan acara.
