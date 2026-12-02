@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncrypted;
 use App\Notifications\VerifyEmailQueued;
 use App\Traits\HasRoles;
 use Illuminate\Auth\MustVerifyEmail as MustVerifyEmailTrait;
@@ -42,7 +43,7 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
-            'nik' => 'encrypted',
+            'nik' => SafeEncrypted::class,
             'password' => 'hashed',
             'is_active' => 'boolean',
             'cart' => 'array',

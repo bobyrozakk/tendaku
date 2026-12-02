@@ -101,6 +101,7 @@
                 ? ($booking['pickup_method'] ?? 'self_pickup')
                 : 'self_pickup',
             'name'              => $needsName ? '' : ($user->name ?? ''),
+            'phone'             => $needsPhone ? '' : ($user->phone ?? ''),
             'addresses'         => $addressList,
             'selectedAddressId' => $initialAddressId,
             'storeAddressUrl'   => route('customer.addresses.store'),

@@ -146,7 +146,21 @@ class BookingWeather extends Component
         $partialMessage = null;
 
         if ($hasForecast) {
-            $forecast = $weatherService->forecast($this->spot, $rangeStart, $rangeEnd);
+            try {
+                $forecast = $weatherService->forecast($this->spot, $rangeStart, $rangeEnd);
+            } catch (\Throwable $exception) {
+                report($exception);
+
+                $forecast = [
+                    'spot' => $this->spot,
+                    'label' => $this->locationLabel(),
+                    'generated_at' => now($timezone)->toIso8601String(),
+                    'error' => true,
+                    'error_message' => 'Prakiraan cuaca sedang tidak bisa dimuat.',
+                    'days' => [],
+                ];
+            }
+
             $days = $this->enrich((array) ($forecast['days'] ?? []), $today);
 
             $extremeDays = array_values(array_filter(

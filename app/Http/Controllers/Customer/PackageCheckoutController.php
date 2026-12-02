@@ -57,8 +57,16 @@ class PackageCheckoutController extends Controller
         $subtotal = (float) ($package->price * $rentalDays);
 
         $user = Auth::user();
-        $addresses = $user ? $user->addresses()->orderByDesc('is_default')->latest('id')->get() : collect();
-        $defaultAddress = $user ? $user->defaultAddress() : null;
+        // Gagal membaca alamat (mis. tabel/kolom belum termigrasi) tidak boleh menjatuhkan
+        // seluruh halaman checkout dengan HTTP 500; penyebab asli tetap dicatat di log.
+        try {
+            $addresses = $user ? $user->addresses()->orderByDesc('is_default')->latest('id')->get() : collect();
+            $defaultAddress = $user ? $user->defaultAddress() : null;
+        } catch (\Throwable $exception) {
+            report($exception);
+            $addresses = collect();
+            $defaultAddress = null;
+        }
 
         return view('customer.checkout.package', [
             'package' => $package,

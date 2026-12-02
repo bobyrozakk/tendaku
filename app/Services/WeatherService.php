@@ -49,7 +49,7 @@ class WeatherService
         $cacheKey = $this->cacheKey($spotKey, $startDate, $endDate);
         $staleKey = $cacheKey.':stale';
 
-        $cached = Cache::get($cacheKey);
+        $cached = $this->cacheGet($cacheKey);
 
         if (is_array($cached)) {
             return $cached;
@@ -59,8 +59,8 @@ class WeatherService
 
         if (! ($result['error'] ?? false)) {
             // Sukses: cache normal + salinan "basi" yang lebih lama sebagai cadangan.
-            Cache::put($cacheKey, $result, now()->addMinutes((int) config('weather.cache_ttl_minutes', 30)));
-            Cache::put($staleKey, $result, now()->addHours(12));
+            $this->cachePut($cacheKey, $result, now()->addMinutes((int) config('weather.cache_ttl_minutes', 30)));
+            $this->cachePut($staleKey, $result, now()->addHours(12));
 
             return $result;
         }
@@ -68,15 +68,38 @@ class WeatherService
         // Gagal: JANGAN simpan error selama 30 menit (dulu memakai Cache::remember sehingga
         // satu kegagalan sesaat membuat cuaca "hilang" untuk semua orang). Pakai data lama
         // bila ada; kalau tidak, cache error hanya beberapa detik agar tidak membanjiri API.
-        $stale = Cache::get($staleKey);
+        $stale = $this->cacheGet($staleKey);
 
         if (is_array($stale)) {
             return $stale;
         }
 
-        Cache::put($cacheKey, $result, now()->addSeconds(20));
+        $this->cachePut($cacheKey, $result, now()->addSeconds(20));
 
         return $result;
+    }
+
+    protected function cacheGet(string $key): mixed
+    {
+        try {
+            return Cache::get($key);
+        } catch (Throwable $exception) {
+            Log::warning('WeatherService: cache tidak bisa dibaca.', ['exception' => $exception->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Tulis cache tanpa pernah melempar exception (lihat cacheGet()).
+     */
+    protected function cachePut(string $key, mixed $value, \DateTimeInterface|int $ttl): void
+    {
+        try {
+            Cache::put($key, $value, $ttl);
+        } catch (Throwable $exception) {
+            Log::warning('WeatherService: cache tidak bisa ditulis.', ['exception' => $exception->getMessage()]);
+        }
     }
 
     /**
@@ -96,7 +119,11 @@ class WeatherService
             [$startDate, $endDate] = [$endDate, $startDate];
         }
 
-        Cache::forget($this->cacheKey($spotKey, $startDate, $endDate));
+        try {
+            Cache::forget($this->cacheKey($spotKey, $startDate, $endDate));
+        } catch (Throwable $exception) {
+            Log::warning('WeatherService: cache tidak bisa dihapus.', ['exception' => $exception->getMessage()]);
+        }
     }
 
     /**
