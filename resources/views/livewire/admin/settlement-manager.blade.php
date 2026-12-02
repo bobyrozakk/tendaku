@@ -265,8 +265,7 @@
 
                     @if ($detail->isDraft())
                         <button type="button"
-                                wire:click="approve({{ $detail->id }})"
-                                wire:confirm="Setujui batch ini? Pembayaran dan komisi akan dikunci ke batch."
+                                wire:click="openApproveModal({{ $detail->id }})"
                                 class="btn-tendaku-primary !px-3.5 !py-2 text-xs">
                             <i data-lucide="check" class="h-4 w-4"></i>
                             Setujui Batch
@@ -401,6 +400,53 @@
                             @endforeach
                         </tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showApproveModal && $selectedSettlement)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-darkbrown-950/70 p-4 backdrop-blur-sm"
+             x-data
+             x-init="$nextTick(() => $refs.cancelApproveButton && $refs.cancelApproveButton.focus())"
+             @keydown.escape.window="$wire.closeApproveModal()"
+             @click.self="$wire.closeApproveModal()"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="approve-settlement-title"
+             aria-describedby="approve-settlement-description">
+            <div class="w-full max-w-sm space-y-4 rounded-2xl border border-wheat-200 bg-white p-5 shadow-tendaku-lg">
+                <div class="space-y-1">
+                    <h3 id="approve-settlement-title" class="text-base font-extrabold text-darkbrown-900">
+                        Setujui batch ini?
+                    </h3>
+                    <p id="approve-settlement-description" class="text-xs leading-relaxed text-darkbrown-600">
+                        Batch #{{ $selectedSettlement->id }} · {{ $selectedSettlement->vendor?->name }}.
+                        Pembayaran dan komisi akan dikunci ke batch, lalu invoice vendor diterbitkan.
+                    </p>
+                </div>
+
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button"
+                            wire:click="closeApproveModal"
+                            x-ref="cancelApproveButton"
+                            class="btn-tendaku-secondary !px-4 !py-2 text-xs">
+                        Batal
+                    </button>
+                    <button type="button"
+                            wire:click="approve({{ $selectedSettlement->id }})"
+                            wire:loading.attr="disabled"
+                            wire:target="approve"
+                            class="btn-tendaku-primary inline-flex items-center justify-center !px-4 !py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50">
+                        <span wire:loading.remove wire:target="approve">Setujui Batch</span>
+                        <span wire:loading wire:target="approve" class="inline-flex items-center gap-1.5">
+                            <svg class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                            </svg>
+                            Memproses...
+                        </span>
+                    </button>
                 </div>
             </div>
         </div>

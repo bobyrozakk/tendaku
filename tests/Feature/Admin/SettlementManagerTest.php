@@ -132,11 +132,41 @@ class SettlementManagerTest extends TestCase
             ->assertSee($this->vendor->name)
             ->call('openSettlement', $settlement->id)
             ->assertSet('selectedSettlementId', $settlement->id)
+            ->call('openApproveModal', $settlement->id)
+            ->assertSet('showApproveModal', true)
+            ->assertSee('Setujui batch ini?')
             ->call('approve', $settlement->id)
+            ->assertSet('showApproveModal', false)
             ->assertSet('flashError', null)
             ->assertSee('disetujui');
 
         $this->assertSame('approved', $settlement->refresh()->status);
+    }
+
+    public function test_approve_confirmation_modal_can_be_cancelled(): void
+    {
+        $settlement = $this->createDraftSettlement();
+
+        Livewire::actingAs($this->superAdmin)
+            ->test(SettlementManager::class)
+            ->call('openApproveModal', $settlement->id)
+            ->assertSet('showApproveModal', true)
+            ->call('closeApproveModal')
+            ->assertSet('showApproveModal', false);
+
+        $this->assertSame('draft', $settlement->refresh()->status);
+    }
+
+    public function test_approve_confirmation_modal_does_not_open_without_a_complete_bank_account(): void
+    {
+        $settlement = $this->createDraftSettlement();
+        $settlement->update(['bank_account_name' => null]);
+
+        Livewire::actingAs($this->superAdmin)
+            ->test(SettlementManager::class)
+            ->call('openApproveModal', $settlement->id)
+            ->assertSet('showApproveModal', false)
+            ->assertSet('flashError', self::INCOMPLETE_BANK_ACCOUNT_MESSAGE);
     }
 
     public function test_approving_a_batch_without_a_complete_bank_account_is_rejected(): void

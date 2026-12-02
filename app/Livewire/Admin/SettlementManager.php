@@ -23,6 +23,8 @@ class SettlementManager extends Component
 
     public ?int $selectedSettlementId = null;
 
+    public bool $showApproveModal = false;
+
     public bool $showPayModal = false;
 
     public mixed $proof = null;
@@ -80,6 +82,7 @@ class SettlementManager extends Component
 
         $settlement = Settlement::query()->findOrFail($settlementId);
         $this->selectedSettlementId = $settlement->getKey();
+        $this->showApproveModal = false;
         $this->showPayModal = false;
         $this->resetPaymentForm();
     }
@@ -87,23 +90,18 @@ class SettlementManager extends Component
     public function closeDetail(): void
     {
         $this->selectedSettlementId = null;
+        $this->showApproveModal = false;
         $this->showPayModal = false;
         $this->resetPaymentForm();
     }
 
-    public function approve(int $settlementId, SettlementService $service): void
+    public function openApproveModal(int $settlementId): void
     {
         $this->ensureSuperAdmin();
 
         $settlement = Settlement::query()->findOrFail($settlementId);
 
-        if (! $this->ensureCompleteBankAccount($settlement)) {
-            return;
-        }
-
-        $approved = $service->approve($settlement, auth()->user());
-
-        if (! $approved) {
+        if (! $settlement->isDraft()) {
             $this->flashSuccess = null;
             $this->flashError = 'Batch tidak dapat disetujui. Pastikan statusnya masih draft.';
             $this->dispatch('toast', [
@@ -115,6 +113,47 @@ class SettlementManager extends Component
             return;
         }
 
+        if (! $this->ensureCompleteBankAccount($settlement)) {
+            return;
+        }
+
+        $this->selectedSettlementId = $settlement->getKey();
+        $this->showApproveModal = true;
+    }
+
+    public function closeApproveModal(): void
+    {
+        $this->showApproveModal = false;
+    }
+
+    public function approve(int $settlementId, SettlementService $service): void
+    {
+        $this->ensureSuperAdmin();
+
+        $settlement = Settlement::query()->findOrFail($settlementId);
+
+        if (! $this->ensureCompleteBankAccount($settlement)) {
+            $this->showApproveModal = false;
+
+            return;
+        }
+
+        $approved = $service->approve($settlement, auth()->user());
+
+        if (! $approved) {
+            $this->showApproveModal = false;
+            $this->flashSuccess = null;
+            $this->flashError = 'Batch tidak dapat disetujui. Pastikan statusnya masih draft.';
+            $this->dispatch('toast', [
+                'type' => 'danger',
+                'title' => 'Gagal',
+                'message' => $this->flashError,
+            ]);
+
+            return;
+        }
+
+        $this->showApproveModal = false;
         $this->selectedSettlementId = $settlement->getKey();
         $this->flashError = null;
         $this->flashSuccess = 'Batch settlement #'.$settlement->getKey().' disetujui. Invoice vendor sudah diterbitkan; escrow dilepas saat pembayaran ditandai lunas.';
@@ -144,6 +183,7 @@ class SettlementManager extends Component
         }
 
         $this->selectedSettlementId = $settlement->getKey();
+        $this->showApproveModal = false;
         $this->resetPaymentForm();
         $this->showPayModal = true;
     }
