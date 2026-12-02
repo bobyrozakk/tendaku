@@ -148,7 +148,7 @@ class RegisterForm extends Form
             'form.password.confirmed' => 'Konfirmasi password tidak cocok.',
         ]);
 
-        return DB::transaction(function () use ($validated): User {
+        $user = DB::transaction(function () use ($validated): User {
             // Generate slug unik toko rental
             $baseSlug = Str::slug($validated['store_name']) ?: 'vendor-'.Str::random(6);
             $slug = $baseSlug;
@@ -170,7 +170,7 @@ class RegisterForm extends Form
             ]);
 
             // 2. Buat akun User sebagai vendor_owner
-            $user = User::create([
+            return User::create([
                 'vendor_id' => $vendor->id,
                 'name' => $validated['name'],
                 'email' => $validated['email'],
@@ -181,13 +181,13 @@ class RegisterForm extends Form
                 'role' => 'vendor_owner',
                 'is_active' => true,
             ]);
-
-            Auth::login($user);
-
-            // Event dikirim setelah login — sama seperti storeCustomer.
-            event(new Registered($user));
-
-            return $user;
         });
+
+        Auth::login($user);
+
+        // Event dikirim setelah transaksi database commit dan login agar worker langsung menemukan user.
+        event(new Registered($user));
+
+        return $user;
     }
 }

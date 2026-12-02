@@ -4,9 +4,11 @@ namespace App\Notifications;
 
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
-class VerifyEmailQueued extends VerifyEmail implements ShouldQueue
+class VerifyEmailQueued extends VerifyEmail implements ShouldQueueAfterCommit
 {
     use Queueable;
 
@@ -17,6 +19,23 @@ class VerifyEmailQueued extends VerifyEmail implements ShouldQueue
 
     /**
      * Jeda (detik) antar percobaan ulang.
+     *
+     * @var array<int, int>
      */
-    public int $backoff = 60;
+    public array $backoff = [10, 30, 60];
+
+    /**
+     * Catat kegagalan akhir pengiriman email verifikasi untuk memudahkan diagnosa.
+     */
+    public function failed(Throwable $exception): void
+    {
+        $mailer = (string) config('mail.default');
+
+        Log::error('Gagal mengirim email verifikasi setelah percobaan queue habis.', [
+            'mailer' => $mailer,
+            'host' => config("mail.mailers.{$mailer}.host"),
+            'port' => config("mail.mailers.{$mailer}.port"),
+            'exception' => $exception->getMessage(),
+        ]);
+    }
 }

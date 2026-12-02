@@ -76,4 +76,17 @@ class EmailVerificationTest extends TestCase
         Notification::assertSentTo($user, VerifyEmailQueued::class);
         $component->assertSessionHas('status', 'verification-link-sent');
     }
+
+    public function test_generated_verification_notification_url_verifies_email(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $mailMessage = (new VerifyEmailQueued)->toMail($user);
+        $pathAndQuery = (string) str($mailMessage->actionUrl)->after(url('/'));
+
+        $response = $this->get($pathAndQuery);
+
+        $response->assertRedirect(route('home', absolute: false));
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+    }
 }
