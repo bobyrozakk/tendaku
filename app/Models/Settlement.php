@@ -83,4 +83,11 @@ class Settlement extends Model
     {
         return $this->status === 'paid';
     }
+
+    public function hasCompleteBankAccount(): bool
+    {
+        return filled($this->bank_name)
+            && filled($this->bank_account_number)
+            && filled($this->bank_account_name);
+    }
 }

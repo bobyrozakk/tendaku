@@ -313,8 +313,14 @@
                         <p><span class="font-semibold text-darkbrown-800">Komisi tunai (piutang):</span> {{ $formatRupiah((float) $detail->cash_commission_offset) }}</p>
                         <p><span class="font-semibold text-darkbrown-800">Biaya transfer (beban platform):</span> {{ $formatRupiah((float) $detail->transfer_fee) }}</p>
                         <p><span class="font-semibold text-darkbrown-800">Penyesuaian carry-forward:</span> {{ $formatRupiah((float) $detail->adjustment_amount) }}</p>
-                        <p><span class="font-semibold text-darkbrown-800">Rekening tujuan:</span> {{ $detail->bank_name ?: '-' }} · {{ $detail->bank_account_number ?: '-' }}</p>
+                        <p><span class="font-semibold text-darkbrown-800">Rekening tujuan:</span> {{ $detail->bank_name ?: '-' }} · {{ $detail->bank_account_number ?: '-' }} · a.n. {{ $detail->bank_account_name ?: '-' }}</p>
                     </div>
+
+                    @unless ($detail->hasCompleteBankAccount())
+                        <p class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 font-semibold text-red-700">
+                            Rekening vendor belum lengkap. Minta owner mengisi rekening di menu Pendapatan → Rekening Tujuan sebelum batch disetujui atau dibayar.
+                        </p>
+                    @endunless
 
                     @if ($detail->notes)
                         <p class="rounded-xl border border-wheat-200 bg-wheat-50 px-3 py-2"><span class="font-semibold">Catatan:</span> {{ $detail->notes }}</p>
@@ -412,6 +418,24 @@
                         Batch #{{ $selectedSettlement->id }} · {{ $selectedSettlement->vendor?->name }} ·
                         {{ $formatRupiah((float) $selectedSettlement->net_payout) }}
                     </p>
+                </div>
+
+                <div class="px-6 pt-5">
+                    <div class="rounded-xl border px-4 py-3 {{ $selectedSettlement->hasCompleteBankAccount() ? 'border-wheat-200 bg-wheat-50' : 'border-red-200 bg-red-50' }}">
+                        <p class="text-[10px] font-bold uppercase tracking-wider {{ $selectedSettlement->hasCompleteBankAccount() ? 'text-darkbrown-500' : 'text-red-700' }}">
+                            Rekening Tujuan Transfer
+                        </p>
+
+                        @if ($selectedSettlement->hasCompleteBankAccount())
+                            <p class="mt-1 text-sm font-extrabold text-darkbrown-900">{{ $selectedSettlement->bank_name }}</p>
+                            <p class="font-mono text-sm font-bold text-darkbrown-800">{{ $selectedSettlement->bank_account_number }}</p>
+                            <p class="mt-0.5 text-[11px] text-darkbrown-500">a.n. {{ $selectedSettlement->bank_account_name }}</p>
+                        @else
+                            <p class="mt-1 text-xs font-semibold leading-relaxed text-red-700">
+                                Rekening vendor belum lengkap. Minta owner mengisi rekening di menu Pendapatan → Rekening Tujuan.
+                            </p>
+                        @endif
+                    </div>
                 </div>
 
                 <form wire:submit="markPaid" class="space-y-4 px-6 py-5">

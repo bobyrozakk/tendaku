@@ -96,6 +96,11 @@ class SettlementManager extends Component
         $this->ensureSuperAdmin();
 
         $settlement = Settlement::query()->findOrFail($settlementId);
+
+        if (! $this->ensureCompleteBankAccount($settlement)) {
+            return;
+        }
+
         $approved = $service->approve($settlement, auth()->user());
 
         if (! $approved) {
@@ -153,12 +158,6 @@ class SettlementManager extends Component
     {
         $this->ensureSuperAdmin();
 
-        $this->validate([
-            'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
-            'referenceNumber' => ['required', 'string', 'max:100'],
-            'paymentNotes' => ['nullable', 'string', 'max:1000'],
-        ]);
-
         $settlement = Settlement::query()->findOrFail($this->selectedSettlementId);
 
         if (! $settlement->isApproved()) {
@@ -172,6 +171,16 @@ class SettlementManager extends Component
 
             return;
         }
+
+        if (! $this->ensureCompleteBankAccount($settlement)) {
+            return;
+        }
+
+        $this->validate([
+            'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'referenceNumber' => ['required', 'string', 'max:100'],
+            'paymentNotes' => ['nullable', 'string', 'max:1000'],
+        ]);
 
         $path = $this->proof->store('settlements/proofs', 'public');
 
@@ -254,6 +263,23 @@ class SettlementManager extends Component
     protected function ensureSuperAdmin(): void
     {
         abort_unless(auth()->user()?->isSuperAdmin(), 403);
+    }
+
+    protected function ensureCompleteBankAccount(Settlement $settlement): bool
+    {
+        if ($settlement->hasCompleteBankAccount()) {
+            return true;
+        }
+
+        $this->flashSuccess = null;
+        $this->flashError = 'Rekening vendor belum lengkap. Minta owner mengisi rekening di menu Pendapatan → Rekening Tujuan.';
+        $this->dispatch('toast', [
+            'type' => 'danger',
+            'title' => 'Rekening Belum Lengkap',
+            'message' => $this->flashError,
+        ]);
+
+        return false;
     }
 
     protected function resetPaymentForm(): void
