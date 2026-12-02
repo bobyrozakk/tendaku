@@ -74,10 +74,8 @@ new #[Layout('layouts.guest')] class extends Component
     <x-slot:subheading>Kami sudah mengirim tautan verifikasi. Klik tautan itu untuk mengaktifkan akun sebelum mulai menyewa.</x-slot:subheading>
 
     @if (session('status'))
-        <div role="status" class="mb-6 rounded-lg border border-tendaku-brown/15 bg-tendaku-avocado/10 px-4 py-3 text-sm text-tendaku-brown">
-            {{ session('status') === 'verification-link-sent'
-                ? 'Tautan verifikasi baru sudah dikirim ke email yang kamu daftarkan.'
-                : session('status') }}
+        <div role="status" class="mb-6 rounded-lg border border-white/20 bg-tendaku-avocado/20 px-4 py-3 text-sm text-white">
+            {{ \App\Support\AuthStatusMessage::translate(session('status')) }}
         </div>
     @endif
 

@@ -5,6 +5,9 @@
         @vite('resources/css/pages/landing/landing.css')
     @endpush
 
+    {{-- Rekomendasi mode desktop: hanya tampil di halaman utama saat user memakai mode mobile --}}
+    <x-desktop-mode-notice />
+
     @include('landing.sections.hero')
 
     @include('landing.sections.categories')

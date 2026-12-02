@@ -293,11 +293,11 @@
                     />
                 @else
                     <div class="rounded-2xl border border-wheat-200 bg-gradient-to-r from-wheat-50/80 to-white p-5 shadow-tendaku-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                        <div class="flex items-start sm:items-center gap-3.5">
+                        <div class="flex min-w-0 items-start sm:items-center gap-3.5">
                             <div class="w-11 h-11 rounded-2xl bg-wheat-200/60 border border-wheat-300/80 text-darkbrown-600 flex items-center justify-center shrink-0">
                                 <x-icon name="cloud-sun" class="w-6 h-6" />
                             </div>
-                            <div>
+                            <div class="min-w-0">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <h3 class="text-sm sm:text-base font-extrabold text-darkbrown-900">Prakiraan Cuaca Masa Sewa</h3>
                                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
@@ -310,7 +310,7 @@
                                 </p>
                             </div>
                         </div>
-                        <a href="{{ route('login') }}" class="btn-tendaku-secondary min-h-[44px] sm:min-h-0 text-xs font-bold px-4 py-2 shrink-0">
+                        <a href="{{ route('login') }}" class="btn-tendaku-secondary min-h-[44px] sm:min-h-0 inline-flex w-full sm:w-auto items-center justify-center text-xs font-bold px-4 py-2 shrink-0">
                             Masuk Akun
                         </a>
                     </div>

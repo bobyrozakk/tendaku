@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\AuthStatusMessage;
 use Illuminate\Support\Facades\Password;
 use Livewire\Attributes\Layout;
 use Livewire\Volt\Component;
@@ -25,14 +26,14 @@ new #[Layout('layouts.guest')] class extends Component
         );
 
         if ($status != Password::RESET_LINK_SENT) {
-            $this->addError('email', __($status));
+            $this->addError('email', AuthStatusMessage::translate($status));
 
             return;
         }
 
         $this->reset('email');
 
-        session()->flash('status', __($status));
+        session()->flash('status', AuthStatusMessage::translate($status));
     }
 }; ?>
 
@@ -42,7 +43,7 @@ new #[Layout('layouts.guest')] class extends Component
 
     @if (session('status'))
         <div role="status" class="mb-6 rounded-lg border border-white/20 bg-tendaku-avocado/20 px-4 py-3 text-sm text-white">
-            {{ session('status') }}
+            {{ \App\Support\AuthStatusMessage::translate(session('status')) }}
         </div>
     @endif
 
