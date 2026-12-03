@@ -26,7 +26,7 @@ new #[Layout('layouts.guest')] class extends Component
     {
         $this->token = $token;
 
-        $this->email = request()->string('email');
+        $this->email = Str::lower(trim((string) request()->string('email')));
     }
 
     /**
@@ -34,6 +34,8 @@ new #[Layout('layouts.guest')] class extends Component
      */
     public function resetPassword(): void
     {
+        $this->email = Str::lower(trim($this->email));
+
         $this->validate([
             'token' => ['required'],
             'email' => ['required', 'string', 'email'],

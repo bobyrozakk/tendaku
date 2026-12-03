@@ -8,6 +8,7 @@ use Livewire\Volt\Component;
 
 new #[Layout('layouts.guest')] class extends Component
 {
+    public ?string $errorMessage = null;
     public function mount(): void
     {
         $user = Auth::user();
@@ -41,6 +42,8 @@ new #[Layout('layouts.guest')] class extends Component
      */
     public function sendVerification(): void
     {
+        $this->errorMessage = null;
+
         if (Auth::user()->hasVerifiedEmail()) {
             $user = Auth::user();
 
@@ -53,7 +56,16 @@ new #[Layout('layouts.guest')] class extends Component
             return;
         }
 
-        Auth::user()->sendEmailVerificationNotification();
+        try {
+            Auth::user()->sendEmailVerificationNotification();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            Session::forget('status');
+            $this->errorMessage = 'Gagal mengirim email verifikasi. Silakan coba beberapa saat lagi.';
+
+            return;
+        }
 
         Session::put('status', 'verification-link-sent');
     }
@@ -72,6 +84,24 @@ new #[Layout('layouts.guest')] class extends Component
 <div>
     <x-slot:heading>Cek emailmu</x-slot:heading>
     <x-slot:subheading>Kami sudah mengirim tautan verifikasi. Klik tautan itu untuk mengaktifkan akun sebelum mulai menyewa.</x-slot:subheading>
+
+    @if ($errorMessage)
+        <div role="alert" class="mb-6 rounded-lg border border-red-400/40 bg-red-500/20 px-4 py-3 text-sm text-white">
+            {{ $errorMessage }}
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-400/40 bg-red-500/20 px-4 py-3 text-sm text-white">
+            {{ session('error') }}
+        </div>
+    @endif
+
+    @if (session('warning'))
+        <div role="status" class="mb-6 rounded-lg border border-amber-300/40 bg-amber-500/20 px-4 py-3 text-sm text-white">
+            {{ session('warning') }}
+        </div>
+    @endif
 
     @if (session('status'))
         <div role="status" class="mb-6 rounded-lg border border-white/20 bg-tendaku-avocado/20 px-4 py-3 text-sm text-white">

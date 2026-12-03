@@ -89,4 +89,23 @@ class EmailVerificationTest extends TestCase
         $response->assertRedirect(route('home', absolute: false));
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
     }
+
+    public function test_send_verification_reports_error_instead_of_false_success_when_sync_mail_fails(): void
+    {
+        config([
+            'queue.default' => 'sync',
+            'mail.default' => 'brevo',
+            'services.brevo.key' => '',
+        ]);
+
+        $user = User::factory()->unverified()->create();
+
+        Volt::actingAs($user)
+            ->test('pages.auth.verify-email')
+            ->call('sendVerification')
+            ->assertOk()
+            ->assertSessionMissing('status')
+            ->assertSet('errorMessage', 'Gagal mengirim email verifikasi. Silakan coba beberapa saat lagi.')
+            ->assertSee('Gagal mengirim email verifikasi. Silakan coba beberapa saat lagi.');
+    }
 }

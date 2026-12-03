@@ -30,9 +30,11 @@ class VerifyEmailQueued extends VerifyEmail implements ShouldQueueAfterCommit
     public function failed(Throwable $exception): void
     {
         $mailer = (string) config('mail.default');
+        $transport = (string) config("mail.mailers.{$mailer}.transport", $mailer);
 
         Log::error('Gagal mengirim email verifikasi setelah percobaan queue habis.', [
             'mailer' => $mailer,
+            'transport' => $transport,
             'host' => config("mail.mailers.{$mailer}.host"),
             'port' => config("mail.mailers.{$mailer}.port"),
             'exception' => $exception->getMessage(),

@@ -2,6 +2,7 @@
 
 use App\Support\AuthStatusMessage;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Volt\Component;
 
@@ -14,6 +15,8 @@ new #[Layout('layouts.guest')] class extends Component
      */
     public function sendPasswordResetLink(): void
     {
+        $this->email = Str::lower(trim($this->email));
+
         $this->validate([
             'email' => ['required', 'string', 'email'],
         ]);
@@ -21,9 +24,17 @@ new #[Layout('layouts.guest')] class extends Component
         // We will send the password reset link to this user. Once we have attempted
         // to send the link, we will examine the response then see the message we
         // need to show to the user. Finally, we'll send out a proper response.
-        $status = Password::sendResetLink(
-            $this->only('email')
-        );
+        try {
+            $status = Password::sendResetLink(
+                $this->only('email')
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+
+            $this->addError('email', 'Gagal mengirim tautan reset password. Silakan coba beberapa saat lagi.');
+
+            return;
+        }
 
         if ($status != Password::RESET_LINK_SENT) {
             $this->addError('email', AuthStatusMessage::translate($status));

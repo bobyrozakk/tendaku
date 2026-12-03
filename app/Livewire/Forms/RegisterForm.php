@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Livewire\Form;
+use Throwable;
 
 class RegisterForm extends Form
 {
@@ -97,8 +98,8 @@ class RegisterForm extends Form
         app(CartService::class)->syncOnLogin($user);
 
         // Event dikirim setelah login agar session sudah commit sebelum redirect.
-        // VerifyEmailQueued mengantri pengiriman SMTP sehingga tidak memblokir HTTP response.
-        event(new Registered($user));
+        // VerifyEmailQueued mengantri pengiriman sehingga tidak memblokir HTTP response.
+        $this->dispatchRegisteredEvent($user);
 
         return $user;
     }
@@ -186,8 +187,25 @@ class RegisterForm extends Form
         Auth::login($user);
 
         // Event dikirim setelah transaksi database commit dan login agar worker langsung menemukan user.
-        event(new Registered($user));
+        $this->dispatchRegisteredEvent($user);
 
         return $user;
+    }
+
+    /**
+     * Kirim event Registered dengan proteksi agar kegagalan sinkron tidak menjatuhkan registrasi.
+     */
+    protected function dispatchRegisteredEvent(User $user): void
+    {
+        try {
+            event(new Registered($user));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            session()->flash(
+                'warning',
+                'Akun berhasil dibuat, namun email verifikasi belum dapat dikirim. Silakan klik Kirim ulang email.'
+            );
+        }
     }
 }
