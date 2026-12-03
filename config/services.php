@@ -20,6 +20,12 @@ return [
 
     'resend' => [
         'key' => env('RESEND_API_KEY'),
+        'base_url' => env('RESEND_API_URL', 'https://api.resend.com'),
+    ],
+
+    'brevo' => [
+        'key' => env('BREVO_API_KEY'),
+        'base_url' => env('BREVO_API_URL', 'https://api.brevo.com/v3'),
     ],
 
     'ses' => [
