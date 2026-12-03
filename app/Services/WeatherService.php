@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Services\Weather\MetNorwayWeatherProvider;
 use Carbon\Carbon;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -17,7 +19,8 @@ use Throwable;
 class WeatherService
 {
     public function __construct(
-        protected WeatherFormatter $formatter
+        protected WeatherFormatter $formatter,
+        protected ?MetNorwayWeatherProvider $fallbackProvider = null,
     ) {}
 
     /**
@@ -61,17 +64,24 @@ class WeatherService
             // Sukses: cache normal + salinan "basi" yang lebih lama sebagai cadangan.
             $this->cachePut($cacheKey, $result, now()->addMinutes((int) config('weather.cache_ttl_minutes', 30)));
             $this->cachePut($staleKey, $result, now()->addHours(12));
+            $this->storeSpotDays($spotKey, (array) ($result['days'] ?? []));
 
             return $result;
         }
 
         // Gagal: JANGAN simpan error selama 30 menit (dulu memakai Cache::remember sehingga
         // satu kegagalan sesaat membuat cuaca "hilang" untuk semua orang). Pakai data lama
-        // bila ada; kalau tidak, cache error hanya beberapa detik agar tidak membanjiri API.
+        // bila ada; kalau tidak, coba irisan cache per-spot atau cache error singkat.
         $stale = $this->cacheGet($staleKey);
 
         if (is_array($stale)) {
             return $stale;
+        }
+
+        $spotFallback = $this->fromSpotDaysCache($spotKey, $label, $startDate, $endDate);
+
+        if (is_array($spotFallback)) {
+            return $spotFallback;
         }
 
         $this->cachePut($cacheKey, $result, now()->addSeconds(20));
@@ -194,48 +204,247 @@ class WeatherService
         Carbon $start,
         Carbon $end
     ): array {
+        $errorMessage = 'Layanan cuaca merespons error.';
+
         try {
-            $response = Http::connectTimeout(4)
-                ->timeout((int) config('weather.timeout', 6))
-                ->retry(
-                    (int) config('weather.retry_times', 2),
-                    (int) config('weather.retry_sleep_ms', 200),
-                    throw: false,
-                )
-                ->get((string) config('weather.endpoint'), [
-                    'latitude' => $spotConfig['latitude'],
-                    'longitude' => $spotConfig['longitude'],
-                    'daily' => implode(',', WeatherFormatter::DAILY_FIELDS),
-                    'timezone' => (string) config('weather.timezone', 'Asia/Jakarta'),
-                    'start_date' => $start->toDateString(),
-                    'end_date' => $end->toDateString(),
+            $response = $this->httpClient()->get((string) config('weather.endpoint'), [
+                'latitude' => $spotConfig['latitude'],
+                'longitude' => $spotConfig['longitude'],
+                'daily' => implode(',', WeatherFormatter::DAILY_FIELDS),
+                'timezone' => (string) config('weather.timezone', 'Asia/Jakarta'),
+                'start_date' => $start->toDateString(),
+                'end_date' => $end->toDateString(),
+            ]);
+
+            if ($response->successful()) {
+                $daily = data_get($response->json(), 'daily');
+
+                if (is_array($daily)) {
+                    return $this->formatter->format($spotKey, $label, $daily);
+                }
+
+                $errorMessage = 'Format respons cuaca tidak dikenali.';
+            } else {
+                Log::warning('WeatherService: Open-Meteo merespons HTTP error.', [
+                    'spot' => $spotKey,
+                    'status' => $response->status(),
+                    'body' => mb_substr(trim($response->body()), 0, 300),
                 ]);
+
+                if ($response->status() === 400) {
+                    $retried = $this->retryWithForecastDays($spotKey, $spotConfig, $label, $start, $end);
+                    if ($retried !== null) {
+                        return $retried;
+                    }
+                }
+            }
         } catch (Throwable $exception) {
             Log::warning('WeatherService: permintaan ke Open-Meteo gagal.', [
                 'spot' => $spotKey,
                 'exception' => $exception->getMessage(),
             ]);
 
-            return $this->formatter->error($spotKey, $label, 'Gagal menghubungi layanan cuaca.');
+            $errorMessage = 'Gagal menghubungi layanan cuaca.';
+        }
+
+        $fallbackResult = $this->requestFallbackProvider($spotKey, $spotConfig, $label, $start, $end);
+        if ($fallbackResult !== null) {
+            return $fallbackResult;
+        }
+
+        return $this->formatter->error($spotKey, $label, $errorMessage);
+    }
+
+    /**
+     * Klien HTTP standar dengan User-Agent dan retry untuk Open-Meteo.
+     */
+    protected function httpClient(): PendingRequest
+    {
+        return Http::withHeaders([
+            'User-Agent' => (string) config('weather.user_agent', 'Tendaku/1.0 (+https://tendaku.app)'),
+        ])
+            ->connectTimeout(4)
+            ->timeout((int) config('weather.timeout', 6))
+            ->retry(
+                (int) config('weather.retry_times', 2),
+                (int) config('weather.retry_sleep_ms', 200),
+                throw: false,
+            );
+    }
+
+    /**
+     * Ulangi permintaan Open-Meteo memakai `forecast_days` bila `start_date`/`end_date`
+     * ditolak dengan HTTP 400 (mis. akibat selisih batas hari UTC vs Asia/Jakarta).
+     *
+     * @param  array<string, mixed>  $spotConfig
+     * @return array<string, mixed>|null
+     */
+    protected function retryWithForecastDays(
+        string $spotKey,
+        array $spotConfig,
+        string $label,
+        Carbon $start,
+        Carbon $end
+    ): ?array {
+        $timezone = (string) config('weather.timezone', 'Asia/Jakarta');
+        $horizonDays = min(16, max(1, (int) config('weather.forecast_horizon_days', 16)));
+        $horizonEnd = Carbon::today($timezone)->addDays($horizonDays);
+
+        if ($start->gt($horizonEnd)) {
+            return null;
+        }
+
+        try {
+            $response = $this->httpClient()->get((string) config('weather.endpoint'), [
+                'latitude' => $spotConfig['latitude'],
+                'longitude' => $spotConfig['longitude'],
+                'daily' => implode(',', WeatherFormatter::DAILY_FIELDS),
+                'timezone' => $timezone,
+                'forecast_days' => $horizonDays,
+            ]);
+        } catch (Throwable) {
+            return null;
         }
 
         if (! $response->successful()) {
-            Log::warning('WeatherService: Open-Meteo merespons HTTP error.', [
-                'spot' => $spotKey,
-                'status' => $response->status(),
-            ]);
-
-            return $this->formatter->error($spotKey, $label, 'Layanan cuaca merespons error.');
+            return null;
         }
 
-        $payload = $response->json();
-        $daily = is_array($payload) ? ($payload['daily'] ?? null) : null;
-
+        $daily = data_get($response->json(), 'daily');
         if (! is_array($daily)) {
-            return $this->formatter->error($spotKey, $label, 'Format respons cuaca tidak dikenali.');
+            return null;
+        }
+
+        $filtered = $this->filterDailyByRange($daily, $start, $end);
+        if (empty($filtered['time'])) {
+            return null;
+        }
+
+        return $this->formatter->format($spotKey, $label, $filtered);
+    }
+
+    /**
+     * Saring array `daily` Open-Meteo agar hanya memuat tanggal dalam rentang `$start..$end`.
+     *
+     * @param  array<string, mixed>  $daily
+     * @return array<string, array<int, mixed>>
+     */
+    protected function filterDailyByRange(array $daily, Carbon $start, Carbon $end): array
+    {
+        $times = is_array($daily['time'] ?? null) ? array_values($daily['time']) : [];
+        $startStr = $start->toDateString();
+        $endStr = $end->toDateString();
+
+        $filtered = [];
+        foreach (array_keys($daily) as $field) {
+            $filtered[$field] = [];
+        }
+
+        foreach ($times as $index => $date) {
+            $dateStr = (string) $date;
+            if ($dateStr < $startStr || $dateStr > $endStr) {
+                continue;
+            }
+
+            foreach (array_keys($daily) as $field) {
+                $filtered[$field][] = $daily[$field][$index] ?? null;
+            }
+        }
+
+        return $filtered;
+    }
+
+    /**
+     * Gunakan provider cadangan (MET Norway) bila diaktifkan saat Open-Meteo bermasalah.
+     *
+     * @param  array<string, mixed>  $spotConfig
+     * @return array<string, mixed>|null
+     */
+    protected function requestFallbackProvider(
+        string $spotKey,
+        array $spotConfig,
+        string $label,
+        Carbon $start,
+        Carbon $end
+    ): ?array {
+        if (! config('weather.fallback.enabled', true)) {
+            return null;
+        }
+
+        $provider = $this->fallbackProvider ??= new MetNorwayWeatherProvider;
+        $daily = $provider->fetchDaily(
+            (float) $spotConfig['latitude'],
+            (float) $spotConfig['longitude'],
+            $start,
+            $end,
+        );
+
+        if (! is_array($daily) || empty($daily['time'])) {
+            return null;
         }
 
         return $this->formatter->format($spotKey, $label, $daily);
+    }
+
+    /**
+     * Gabungkan hasil prakiraan harian ke cache per-spot untuk fallback lintas rentang tanggal.
+     *
+     * @param  array<int, array<string, mixed>>  $days
+     */
+    protected function storeSpotDays(string $spotKey, array $days): void
+    {
+        if ($days === []) {
+            return;
+        }
+
+        $key = "weather:spot_days:{$spotKey}";
+        $existing = $this->cacheGet($key);
+        $map = is_array($existing) ? $existing : [];
+
+        foreach ($days as $day) {
+            if (is_array($day) && isset($day['date'])) {
+                $map[(string) $day['date']] = $day;
+            }
+        }
+
+        ksort($map);
+        $this->cachePut($key, $map, now()->addHours(12));
+    }
+
+    /**
+     * Ambil irisan data dari cache per-spot saat semua provider gagal.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function fromSpotDaysCache(string $spotKey, string $label, Carbon $start, Carbon $end): ?array
+    {
+        $map = $this->cacheGet("weather:spot_days:{$spotKey}");
+        if (! is_array($map) || $map === []) {
+            return null;
+        }
+
+        $startStr = $start->toDateString();
+        $endStr = $end->toDateString();
+        $days = [];
+
+        foreach ($map as $date => $day) {
+            if ((string) $date >= $startStr && (string) $date <= $endStr && is_array($day)) {
+                $days[] = $day;
+            }
+        }
+
+        if ($days === []) {
+            return null;
+        }
+
+        return [
+            'spot' => $spotKey,
+            'label' => $label,
+            'generated_at' => now((string) config('weather.timezone', 'Asia/Jakarta'))->toIso8601String(),
+            'error' => false,
+            'error_message' => null,
+            'days' => $days,
+        ];
     }
 
     /**

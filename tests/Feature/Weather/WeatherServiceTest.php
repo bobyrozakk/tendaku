@@ -240,6 +240,103 @@ class WeatherServiceTest extends TestCase
         $this->assertSame('gunung_bromo', $service->spotForCity(null));
     }
 
+    public function test_it_retries_open_meteo_with_forecast_days_when_date_range_returns_400(): void
+    {
+        Carbon::setTestNow('2026-10-19 10:00:00');
+
+        try {
+            Http::fake([
+                'api.open-meteo.com/*' => Http::sequence()
+                    ->push(['error' => true, 'reason' => 'Parameter end_date is out of allowed range'], 400)
+                    ->push($this->openMeteoPayload(), 200),
+            ]);
+
+            $result = app(WeatherService::class)->forecast(
+                'gunung_bromo',
+                Carbon::parse('2026-10-20'),
+                Carbon::parse('2026-10-21')
+            );
+
+            $this->assertFalse($result['error']);
+            $this->assertCount(2, $result['days']);
+            $this->assertSame('2026-10-20', $result['days'][0]['date']);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_it_falls_back_to_met_norway_when_open_meteo_fails(): void
+    {
+        config([
+            'weather.fallback.enabled' => true,
+            'weather.fallback.endpoint' => 'https://api.met.no/weatherapi/locationforecast/2.0/compact',
+        ]);
+
+        Http::fake([
+            'api.open-meteo.com/*' => Http::response(['error' => true, 'reason' => 'rate limited'], 429),
+            'api.met.no/*' => Http::response([
+                'properties' => [
+                    'timeseries' => [
+                        [
+                            'time' => '2026-10-20T06:00:00Z',
+                            'data' => [
+                                'instant' => ['details' => ['air_temperature' => 14.5, 'wind_speed' => 4.0]],
+                                'next_1_hours' => [
+                                    'summary' => ['symbol_code' => 'lightrain_day'],
+                                    'details' => ['precipitation_amount' => 1.8],
+                                ],
+                            ],
+                        ],
+                        [
+                            'time' => '2026-10-20T09:00:00Z',
+                            'data' => [
+                                'instant' => ['details' => ['air_temperature' => 18.0, 'wind_speed' => 5.0]],
+                                'next_1_hours' => [
+                                    'summary' => ['symbol_code' => 'partlycloudy_day'],
+                                    'details' => ['precipitation_amount' => 0.0],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $result = app(WeatherService::class)->forecast(
+            'gunung_bromo',
+            Carbon::parse('2026-10-20'),
+            Carbon::parse('2026-10-20')
+        );
+
+        $this->assertFalse($result['error']);
+        $this->assertCount(1, $result['days']);
+        $this->assertSame('2026-10-20', $result['days'][0]['date']);
+        $this->assertSame(14.5, $result['days'][0]['temp_min']);
+        $this->assertSame(18.0, $result['days'][0]['temp_max']);
+        $this->assertSame(1.8, $result['days'][0]['precipitation_mm']);
+        $this->assertSame(18.0, $result['days'][0]['wind_kmh']);
+        $this->assertSame('Hujan ringan', $result['days'][0]['label']);
+    }
+
+    public function test_it_uses_spot_level_daily_cache_when_providers_fail_for_sub_range(): void
+    {
+        Http::fake([
+            'api.open-meteo.com/*' => Http::sequence()
+                ->push($this->openMeteoPayload(), 200)
+                ->push(['error' => true], 503),
+        ]);
+
+        $service = app(WeatherService::class);
+
+        $initial = $service->forecast('gunung_bromo', Carbon::parse('2026-10-20'), Carbon::parse('2026-10-21'));
+        $this->assertFalse($initial['error']);
+
+        $fallback = $service->forecast('gunung_bromo', Carbon::parse('2026-10-20'), Carbon::parse('2026-10-20'));
+        $this->assertFalse($fallback['error']);
+        $this->assertCount(1, $fallback['days']);
+        $this->assertSame('2026-10-20', $fallback['days'][0]['date']);
+    }
+
     /**
      * Payload contoh respons Open-Meteo.
      *
