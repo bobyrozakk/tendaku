@@ -3,6 +3,13 @@
     $isReturned = $rental->returned_at !== null || in_array($rental->status, ['returned', 'completed'], true);
 
     $details = $rental->details;
+    $damageOnlyFee = (float) $details->where('condition_after', 'damaged')->sum('damage_fee');
+    $lostOnlyFee = (float) $details->where('condition_after', 'lost')->sum('damage_fee');
+
+    if ($damageOnlyFee + $lostOnlyFee <= 0 && (float) $rental->total_damage_fee > 0) {
+        $damageOnlyFee = (float) $rental->total_damage_fee;
+    }
+
     $fineTotal = (float) $rental->total_late_fee + (float) $rental->total_damage_fee;
     $finePaid = $rental->payments
         ->where('payment_type', 'fine')
@@ -143,10 +150,16 @@
                             <span class="font-medium text-darkbrown-900">{{ $rupiah($rental->total_late_fee) }}</span>
                         </div>
                     @endif
-                    @if($rental->total_damage_fee > 0)
+                    @if($damageOnlyFee > 0)
                         <div class="flex justify-between gap-3 text-darkbrown-600">
                             <span>Denda kerusakan unit</span>
-                            <span class="font-medium text-darkbrown-900">{{ $rupiah($rental->total_damage_fee) }}</span>
+                            <span class="font-medium text-darkbrown-900">{{ $rupiah($damageOnlyFee) }}</span>
+                        </div>
+                    @endif
+                    @if($lostOnlyFee > 0)
+                        <div class="flex justify-between gap-3 text-darkbrown-600">
+                            <span>Denda barang hilang</span>
+                            <span class="font-medium text-darkbrown-900">{{ $rupiah($lostOnlyFee) }}</span>
                         </div>
                     @endif
                     <div class="flex justify-between gap-3 border-t border-dashed border-wheat-300 pt-2 text-darkbrown-600">
