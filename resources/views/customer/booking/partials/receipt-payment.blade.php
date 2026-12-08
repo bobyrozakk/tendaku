@@ -19,6 +19,32 @@
         </div>
     @endif
 
+<<<<<<< Updated upstream
+=======
+    <div class="receipt-row">
+        <span>Total Denda</span>
+        <span>Rp {{ number_format($totalFine ?? 0, 0, ',', '.') }}</span>
+    </div>
+    @if (($lateFee ?? 0) > 0)
+        <div class="receipt-row text-xs">
+            <span>&nbsp;&nbsp;• Denda Keterlambatan</span>
+            <span>Rp {{ number_format($lateFee, 0, ',', '.') }}</span>
+        </div>
+    @endif
+    @if (($damageFee ?? 0) > 0)
+        <div class="receipt-row text-xs">
+            <span>&nbsp;&nbsp;• Denda Kerusakan</span>
+            <span>Rp {{ number_format($damageFee, 0, ',', '.') }}</span>
+        </div>
+    @endif
+    @if (($lostFee ?? 0) > 0)
+        <div class="receipt-row text-xs">
+            <span>&nbsp;&nbsp;• Denda Barang Hilang</span>
+            <span>Rp {{ number_format($lostFee, 0, ',', '.') }}</span>
+        </div>
+    @endif
+
+>>>>>>> Stashed changes
     <div class="receipt-divider"></div>
 
     <div class="receipt-row receipt-grand-total">

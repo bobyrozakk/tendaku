@@ -308,8 +308,13 @@
                                                     <div>
                                                         <div class="flex items-center justify-between mb-2">
                                                             <label class="text-xs font-bold text-darkbrown-800 flex items-center gap-1.5">
+<<<<<<< Updated upstream
                                                                 <span>Denda Kerusakan / Ganti Rugi</span>
                                                                 <span x-show="cond === 'damaged' || cond === 'lost'"
+=======
+                                                                <span x-text="cond === 'lost' ? 'Denda Barang Hilang / Ganti Rugi' : (cond === 'damaged' ? 'Denda Kerusakan' : 'Denda Kerusakan / Hilang')">Denda Kerusakan / Hilang</span>
+                                                                <span x-show="!isExpired && (cond === 'damaged' || cond === 'lost')"
+>>>>>>> Stashed changes
                                                                       x-cloak
                                                                       class="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-300 animate-pulse">
                                                                     Wajib Diisi
@@ -382,8 +387,14 @@
                                     </div>
                                     <div class="flex justify-between items-center text-darkbrown-700">
                                         <span class="font-medium">Total Denda Kerusakan:</span>
-                                        <span class="font-bold {{ (float)$this->totalDamageFee > 0 ? 'text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200' : 'text-darkbrown-900' }}">
-                                            Rp {{ number_format(abs((float)$this->totalDamageFee), 0, ',', '.') }}
+                                        <span class="font-bold {{ (float)$this->totalDamageOnlyFee > 0 ? 'text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200' : 'text-darkbrown-900' }}">
+                                            Rp {{ number_format(abs((float)$this->totalDamageOnlyFee), 0, ',', '.') }}
+                                        </span>
+                                    </div>
+                                    <div class="flex justify-between items-center text-darkbrown-700">
+                                        <span class="font-medium">Total Denda Barang Hilang:</span>
+                                        <span class="font-bold {{ (float)$this->totalLostFee > 0 ? 'text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200' : 'text-darkbrown-900' }}">
+                                            Rp {{ number_format(abs((float)$this->totalLostFee), 0, ',', '.') }}
                                         </span>
                                     </div>
                                 </div>
@@ -697,7 +708,11 @@
                                 <p class="text-[10px] text-darkbrown-500 font-mono">{{ $it['barcode'] }} ({{ $it['condition'] }})</p>
                             </div>
                             <span class="font-semibold text-darkbrown-800">
-                                {{ $it['damage_fee'] > 0 ? 'Denda: Rp ' . number_format($it['damage_fee'], 0, ',', '.') : '✓ Baik' }}
+                                @if($it['damage_fee'] > 0)
+                                    {{ $it['condition'] === 'lost' ? 'Denda Hilang' : 'Denda Rusak' }}: Rp {{ number_format($it['damage_fee'], 0, ',', '.') }}
+                                @else
+                                    ✓ Baik
+                                @endif
                             </span>
                         </div>
                     @endforeach
@@ -714,10 +729,16 @@
                             <span>Rp {{ number_format($receiptData['late_fee'], 0, ',', '.') }}</span>
                         </div>
                     @endif
-                    @if($receiptData['damage_fee'] > 0)
+                    @if(($receiptData['damage_only_fee'] ?? 0) > 0)
                         <div class="flex justify-between text-red-700 font-semibold">
                             <span>Denda Kerusakan:</span>
-                            <span>Rp {{ number_format($receiptData['damage_fee'], 0, ',', '.') }}</span>
+                            <span>Rp {{ number_format($receiptData['damage_only_fee'], 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+                    @if(($receiptData['lost_fee'] ?? 0) > 0)
+                        <div class="flex justify-between text-red-700 font-semibold">
+                            <span>Denda Barang Hilang:</span>
+                            <span>Rp {{ number_format($receiptData['lost_fee'], 0, ',', '.') }}</span>
                         </div>
                     @endif
                     <div class="flex justify-between font-black text-sm text-darkbrown-900 pt-2 border-t border-wheat-200">

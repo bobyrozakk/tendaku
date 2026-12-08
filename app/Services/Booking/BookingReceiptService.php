@@ -75,6 +75,24 @@ class BookingReceiptService
         $subtotal = (float) $rental->subtotal;
         $deliveryFee = (float) $rental->delivery_fee;
         $discount = (float) $rental->discount_amount;
+<<<<<<< Updated upstream
+=======
+        $lateFee = (float) $rental->total_late_fee;
+        $damageFee = (float) $rental->details
+            ->where('condition_after', 'damaged')
+            ->sum('damage_fee');
+        $lostFee = (float) $rental->details
+            ->where('condition_after', 'lost')
+            ->sum('damage_fee');
+
+        if ($damageFee + $lostFee <= 0 && (float) $rental->total_damage_fee > 0) {
+            $damageFee = (float) $rental->total_damage_fee;
+        }
+
+        $totalFine = $lateFee + (float) $rental->total_damage_fee;
+        $actualReturnDate = $rental->actual_return_date ?? $rental->returned_at;
+        $lateReturnDays = $rental->lateReturnDays();
+>>>>>>> Stashed changes
 
         $adminFee = $rental->adminFee();
 
@@ -134,6 +152,13 @@ class BookingReceiptService
             'adminFee' => $adminFee,
             'deliveryFee' => $deliveryFee,
             'discount' => $discount,
+<<<<<<< Updated upstream
+=======
+            'lateFee' => $lateFee,
+            'damageFee' => $damageFee,
+            'lostFee' => $lostFee,
+            'totalFine' => $totalFine,
+>>>>>>> Stashed changes
             'grandTotal' => $grandTotal,
             'amountPaid' => $amountPaid,
             'balance' => $balance,

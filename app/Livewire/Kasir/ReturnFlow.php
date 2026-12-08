@@ -307,6 +307,17 @@ class ReturnFlow extends Component
     public function prepareReceipt($order)
     {
         $order->refresh();
+        $damageOnlyFee = (float) $order->details
+            ->where('condition_after', 'damaged')
+            ->sum('damage_fee');
+        $lostFee = (float) $order->details
+            ->where('condition_after', 'lost')
+            ->sum('damage_fee');
+
+        if ($damageOnlyFee + $lostFee <= 0 && (float) $order->total_damage_fee > 0) {
+            $damageOnlyFee = (float) $order->total_damage_fee;
+        }
+
         $this->receiptData = [
             'booking_code' => $order->booking_code,
             'customer_name' => $order->customer?->name ?? $order->guest_name,
@@ -324,6 +335,8 @@ class ReturnFlow extends Component
             'grand_total' => (float) $order->grand_total,
             'late_fee' => (float) $order->total_late_fee,
             'damage_fee' => (float) $order->total_damage_fee,
+            'damage_only_fee' => $damageOnlyFee,
+            'lost_fee' => $lostFee,
             'final_total' => (float) $order->final_total,
             'ktp_status' => 'Sudah Dikembalikan ke Penyewa',
             'cashier_name' => Auth::user()?->name ?? 'Kasir Tendaku',
@@ -350,9 +363,32 @@ class ReturnFlow extends Component
         return (float) ($order->total_late_fee ?? 0);
     }
 
+    public function getTotalDamageOnlyFeeProperty(): float
+    {
+        return $this->sumFeeByCondition('damaged');
+    }
+
+    public function getTotalLostFeeProperty(): float
+    {
+        return $this->sumFeeByCondition('lost');
+    }
+
     public function getTotalDamageFeeProperty(): float
     {
-        return array_sum(array_map('floatval', $this->damageFees));
+        return $this->totalDamageOnlyFee + $this->totalLostFee;
+    }
+
+    private function sumFeeByCondition(string $targetCondition): float
+    {
+        $total = 0.0;
+
+        foreach ($this->damageFees as $detailId => $fee) {
+            if (($this->inspectionNotes[$detailId] ?? 'good') === $targetCondition) {
+                $total += (float) $fee;
+            }
+        }
+
+        return $total;
     }
 
     public function getTotalChargeProperty(): float
