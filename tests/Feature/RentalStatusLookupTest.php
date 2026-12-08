@@ -60,6 +60,17 @@ class RentalStatusLookupTest extends TestCase
         $response->assertSee('Tidak perlu membuat akun atau login');
     }
 
+    public function test_authenticated_user_does_not_see_status_sewa_in_navbar(): void
+    {
+        $user = User::factory()->create(['role' => 'customer']);
+
+        $response = $this->actingAs($user)->get(route('home'));
+
+        $response->assertOk();
+        $response->assertDontSee('Status Sewa');
+        $response->assertSee('Riwayat Sewa');
+    }
+
     public function test_guest_can_lookup_guest_rental_using_booking_code(): void
     {
         $rental = $this->createRental([
@@ -93,7 +104,7 @@ class RentalStatusLookupTest extends TestCase
         $response->assertSee('Rp 150.000');
         $response->assertSee('Sedang Disewa');
         $response->assertSee('Alat Diambil');
-        $response->assertSee('Saat ini');
+        $response->assertSee('Peralatan telah diserahkan kepada penyewa.');
         $response->assertHeader('X-Robots-Tag', 'noindex, nofollow');
 
         // Data pribadi yang tidak diperlukan untuk pengecekan tidak ikut tampil.
@@ -126,7 +137,7 @@ class RentalStatusLookupTest extends TestCase
         $response->assertOk();
         $response->assertSee('Budi Penyewa');
         $response->assertSee('Tenda Consina 4P');
-        $response->assertSee('Menunggu Penyelesaian');
+        $response->assertSee('Dikembalikan');
         $response->assertDontSee('budi@example.com');
         $response->assertDontSee('085712345678');
     }

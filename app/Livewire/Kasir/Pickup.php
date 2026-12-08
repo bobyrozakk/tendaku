@@ -17,6 +17,9 @@ class Pickup extends Component
     use WithFileUploads;
     use WithPagination;
 
+    // Tab Management: 'siap' (Siap Diambil) | 'belum_diambil' (Belum Diambil / Lewat Jadwal)
+    public $activeTab = 'siap';
+
     public $searchPickup = '';
 
     public $selectedPickupId = null;
@@ -26,6 +29,14 @@ class Pickup extends Component
     public function updatingSearchPickup(): void
     {
         $this->resetPage();
+    }
+
+    public function setTab(string $tab): void
+    {
+        $this->activeTab = $tab;
+        $this->resetPage();
+        $this->selectedPickupId = null;
+        $this->loadDefaultPickup();
     }
 
     // Tenant Photo & KTP Verification
@@ -70,10 +81,10 @@ class Pickup extends Component
         $this->pickupSuccessMessage = null;
     }
 
-    public function updatedTenantPhoto()
+    public function updatedTenantPhoto(): void
     {
         $this->validate([
-            'tenantPhoto' => 'nullable|image|max:5120', // max 5MB
+            'tenantPhoto' => 'required|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
         $this->tenantPhotoUploaded = true;
     }
@@ -255,13 +266,48 @@ class Pickup extends Component
         $this->dispatch('close-pickup-modal');
     }
 
+    public function getCountsProperty(): array
+    {
+        $vendorId = Auth::user()?->vendor_id;
+        $today = Carbon::today();
+
+        $base = Rental::withoutGlobalScope('vendor')
+            ->where('vendor_id', $vendorId)
+            ->where('status', 'confirmed');
+
+        $readyCount = (clone $base)
+            ->whereDate('pickup_date', '>=', $today)
+            ->count();
+
+        $overdueCount = (clone $base)
+            ->whereDate('pickup_date', '<', $today)
+            ->whereDate('return_date', '>=', $today)
+            ->count();
+
+        return [
+            'ready' => $readyCount,
+            'overdue' => $overdueCount,
+            'siap' => $readyCount,
+            'belum_diambil' => $overdueCount,
+        ];
+    }
+
     private function pickupOrdersQuery()
     {
         $vendorId = Auth::user()?->vendor_id;
+        $today = Carbon::today();
 
         return Rental::withoutGlobalScope('vendor')
             ->where('vendor_id', $vendorId)
             ->where('status', 'confirmed')
+            ->when($this->activeTab === 'belum_diambil', function ($q) use ($today) {
+                // Terlewat pickup tapi belum melewati tanggal pengembalian
+                $q->whereDate('pickup_date', '<', $today)
+                    ->whereDate('return_date', '>=', $today);
+            }, function ($q) use ($today) {
+                // Siap pickup (hari ini atau mendatang)
+                $q->whereDate('pickup_date', '>=', $today);
+            })
             ->when($this->searchPickup, function ($q) {
                 $s = trim($this->searchPickup);
                 $q->where(function ($sub) use ($s) {
@@ -284,6 +330,10 @@ class Pickup extends Component
 
     private function formatRentalToArray(Rental $rental): array
     {
+        $today = Carbon::today();
+        $isOverduePickup = $rental->pickup_date->lt($today);
+        $daysLate = $isOverduePickup ? (int) $rental->pickup_date->diffInDays($today) : 0;
+
         $customerName = $rental->customer?->name ?? $rental->guest_name;
         $phone = $rental->customer?->phone ?? $rental->guest_phone ?? '-';
         $period = $rental->pickup_date->format('d M Y').' - '.$rental->return_date->format('d M Y').' ('.$rental->rental_days.' Hari)';
@@ -327,24 +377,49 @@ class Pickup extends Component
             ];
         }
 
+        $today = Carbon::today();
+        $pickupDate = Carbon::parse($rental->pickup_date)->startOfDay();
+        $isOverdue = $pickupDate->lt($today);
+        $diffDays = $today->diffInDays($pickupDate);
+
         return [
             'id' => $rental->booking_code,
             'real_id' => $rental->id,
             'customer_name' => $customerName,
             'phone' => $phone,
             'rental_period' => $period,
+            'pickup_date' => $rental->pickup_date->format('d M Y'),
+            'pickup_time' => $rental->pickup_time ?: '09:00',
+            'is_overdue' => $isOverdue,
+            'overdue_days' => $isOverdue ? (int) $diffDays : 0,
             'grand_total' => $grandTotal,
             'paid_amount' => $paidAmount,
             'remaining_amount' => $remainingAmount,
             'is_fully_paid' => $isFullyPaid,
             'payment_status' => $paymentStatus,
-            'status' => 'Siap Pickup',
+            'status' => $isOverduePickup ? 'Belum Diambil' : 'Siap Pickup',
+            'is_overdue_pickup' => $isOverduePickup,
+            'days_late' => $daysLate,
             'allocated_units' => $allocatedUnits,
         ];
     }
 
     public function render()
     {
+        $vendorId = Auth::user()?->vendor_id;
+        $today = Carbon::today();
+
+        // Hitung count untuk masing-masing tab
+        $baseCounts = Rental::withoutGlobalScope('vendor')
+            ->where('vendor_id', $vendorId)
+            ->where('status', 'confirmed');
+
+        $readyCount = (clone $baseCounts)->whereDate('pickup_date', '>=', $today)->count();
+        $overdueCount = (clone $baseCounts)
+            ->whereDate('pickup_date', '<', $today)
+            ->whereDate('return_date', '>=', $today)
+            ->count();
+
         $paginated = $this->pickupOrdersQuery()->paginate(10);
         $totalCount = $paginated->total();
 
@@ -354,6 +429,8 @@ class Pickup extends Component
         return view('livewire.kasir.pickup', [
             'filteredOrders' => $transformed,
             'totalCount' => $totalCount,
+            'readyCount' => $readyCount,
+            'overdueCount' => $overdueCount,
         ]);
     }
 }

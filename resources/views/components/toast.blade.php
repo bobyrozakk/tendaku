@@ -6,7 +6,7 @@
     x-data="tendakuToast()"
     @toast.window="add($event.detail)"
     @notify.window="add($event.detail)"
-    class="fixed top-5 right-5 z-[9999] flex flex-col gap-3 max-w-sm w-full pointer-events-none"
+    {{ $attributes->merge(['class' => 'fixed top-5 left-4 right-4 z-[9999] flex w-auto flex-col gap-3 pointer-events-none sm:left-auto sm:right-5 sm:w-full sm:max-w-sm']) }}
     aria-live="polite"
 >
     <template x-for="toast in toasts" :key="toast.id">
@@ -71,8 +71,9 @@
                 <button
                     type="button"
                     @click="remove(toast.id)"
-                    class="shrink-0 rounded-lg p-1 text-darkbrown-400 transition hover:bg-wheat-100 hover:text-darkbrown-700"
+                    class="shrink-0 -m-2 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-darkbrown-400 transition hover:bg-wheat-100 hover:text-darkbrown-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500"
                     title="Tutup"
+                    aria-label="Tutup notifikasi"
                 >
                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />

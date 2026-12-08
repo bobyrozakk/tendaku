@@ -1,18 +1,28 @@
 <x-layouts.customer>
+    <x-slot name="headerBg">
+        <x-page-header-art image="forest_summer.jpeg" />
+    </x-slot>
+
     <x-slot name="header">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-                <h1 class="font-extrabold text-2xl md:text-3xl text-darkbrown-900 tracking-tight font-heading flex items-center gap-2">
-                    <i data-lucide="tent" class="w-8 h-8 text-darkbrown-800"></i>
-                    <span>Katalog Peralatan Camping & Outdoor</span>
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+            <div class="min-w-0 max-w-2xl">
+                <x-breadcrumb :items="[
+                    ['label' => 'Beranda', 'url' => route('home')],
+                    ['label' => 'Katalog'],
+                ]" />
+
+                <h1 class="font-display font-normal tracking-tight flex items-center gap-2.5 text-3xl text-darkbrown-900 sm:text-4xl">
+                    <i data-lucide="tent" class="h-7 w-7 shrink-0" aria-hidden="true"></i>
+                    <span>Katalog Outdoor</span>
                 </h1>
-                <p class="text-sm text-darkbrown-600 mt-1">
-                    Temukan tenda, sleeping bag, kompor, & alat outdoor terawat dengan <span class="font-bold text-avocado-700">Jaminan KTP (Tanpa Deposit Uang)</span>.
+
+                <p class="mt-0.5 text-sm font-semibold text-avocado-800 sm:text-base">
+                    Perlengkapan camping, siap untuk petualanganmu.
                 </p>
-            </div>
-            <div class="flex items-center gap-2 bg-avocado-50 border border-avocado-200 px-3.5 py-2 rounded-xl text-xs font-semibold text-avocado-900 shadow-sm self-start md:self-auto">
-                <i data-lucide="shield-check" class="w-4 h-4 text-avocado-600"></i>
-                <span>Unit Terverifikasi & Higienis</span>
+
+                <p class="mt-2 max-w-xl text-sm leading-relaxed text-darkbrown-600">
+                    Temukan tenda, sleeping bag, kompor, dan alat outdoor terawat. Semua unit dicek sebelum diserahkan, dengan jaminan KTP tanpa deposit uang.
+                </p>
             </div>
         </div>
     </x-slot>

@@ -8,6 +8,7 @@ use Livewire\Volt\Component;
 
 new #[Layout('layouts.guest')] class extends Component
 {
+    public ?string $errorMessage = null;
     public function mount(): void
     {
         $user = Auth::user();
@@ -27,6 +28,9 @@ new #[Layout('layouts.guest')] class extends Component
             session()->forget('url.intended');
         }
 
+        $redirectService = app(\App\Services\Auth\AuthRedirectService::class);
+        $redirectService->clearInaccessibleIntendedDestination($user);
+
         $this->redirectIntended(
             default: $destination,
             navigate: false
@@ -38,17 +42,30 @@ new #[Layout('layouts.guest')] class extends Component
      */
     public function sendVerification(): void
     {
+        $this->errorMessage = null;
+
         if (Auth::user()->hasVerifiedEmail()) {
             $user = Auth::user();
 
             $destination = app(\App\Services\Auth\AuthRedirectService::class)->getDestination($user, absolute: false);
+
+            app(\App\Services\Auth\AuthRedirectService::class)->clearInaccessibleIntendedDestination($user);
 
             $this->redirectIntended(default: $destination, navigate: true);
 
             return;
         }
 
-        Auth::user()->sendEmailVerificationNotification();
+        try {
+            Auth::user()->sendEmailVerificationNotification();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            Session::forget('status');
+            $this->errorMessage = 'Gagal mengirim email verifikasi. Silakan coba beberapa saat lagi.';
+
+            return;
+        }
 
         Session::put('status', 'verification-link-sent');
     }
@@ -68,11 +85,27 @@ new #[Layout('layouts.guest')] class extends Component
     <x-slot:heading>Cek emailmu</x-slot:heading>
     <x-slot:subheading>Kami sudah mengirim tautan verifikasi. Klik tautan itu untuk mengaktifkan akun sebelum mulai menyewa.</x-slot:subheading>
 
+    @if ($errorMessage)
+        <div role="alert" class="mb-6 rounded-lg border border-red-400/40 bg-red-500/20 px-4 py-3 text-sm text-white">
+            {{ $errorMessage }}
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div role="alert" class="mb-6 rounded-lg border border-red-400/40 bg-red-500/20 px-4 py-3 text-sm text-white">
+            {{ session('error') }}
+        </div>
+    @endif
+
+    @if (session('warning'))
+        <div role="status" class="mb-6 rounded-lg border border-amber-300/40 bg-amber-500/20 px-4 py-3 text-sm text-white">
+            {{ session('warning') }}
+        </div>
+    @endif
+
     @if (session('status'))
-        <div role="status" class="mb-6 rounded-lg border border-tendaku-brown/15 bg-tendaku-avocado/10 px-4 py-3 text-sm text-tendaku-brown">
-            {{ session('status') === 'verification-link-sent'
-                ? 'Tautan verifikasi baru sudah dikirim ke email yang kamu daftarkan.'
-                : session('status') }}
+        <div role="status" class="mb-6 rounded-lg border border-white/20 bg-tendaku-avocado/20 px-4 py-3 text-sm text-white">
+            {{ \App\Support\AuthStatusMessage::translate(session('status')) }}
         </div>
     @endif
 
@@ -84,10 +117,10 @@ new #[Layout('layouts.guest')] class extends Component
 
         <button wire:click="logout"
                 type="button"
-                class="rounded text-sm font-medium text-tendaku-brown/70 underline-offset-4 hover:text-tendaku-brown hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-tendaku-brown/40 cursor-pointer">
+                class="cursor-pointer rounded text-sm font-medium text-avocado-300 underline-offset-4 hover:text-avocado-200 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-avocado-300">
             Kembali
         </button>
     </div>
 
-    <p class="mt-8 text-sm text-tendaku-brown/70">Email belum masuk? Cek juga folder spam.</p>
+    <p class="mt-8 text-sm text-white">Email belum masuk? Cek juga folder spam.</p>
 </div>

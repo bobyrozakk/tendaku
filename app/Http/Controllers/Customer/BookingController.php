@@ -5,11 +5,10 @@ namespace App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Rental;
 use App\Services\Booking\BookingReceiptService;
-use App\Services\Payment\MidtransService;
 use App\Services\Booking\RentalAccessGuard;
 use App\Services\Booking\RentalService;
+use App\Services\Payment\MidtransService;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Validation\Rule;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
@@ -17,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,8 +40,16 @@ class BookingController extends Controller
     /**
      * Riwayat sewa customer (harus login).
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        Rental::query()
+            ->where('user_id', Auth::id())
+            ->where('status', self::RENTAL_PENDING)
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<', now())
+            ->get()
+            ->each->expireIfPastDue();
+
         $allowedStatuses = array_keys(config('booking.statuses', []));
 
         $validated = $request->validate([
@@ -50,15 +58,21 @@ class BookingController extends Controller
 
         $status = $validated['status'] ?? '';
 
+        if ($status === 'returned') {
+            return redirect()->route('customer.booking.index', ['status' => 'completed']);
+        }
+
         $rentals = Rental::query()
             ->where('user_id', Auth::id())
             ->when(
                 $status !== '',
-                fn ($query) => $query->where('status', $status)
+                fn ($query) => $status === 'completed'
+                    ? $query->whereIn('status', ['completed', 'returned'])
+                    : $query->where('status', $status)
             )
             ->with([
                 'vendor:id,name,phone,city',
-                'details.masterItem',
+                'details.masterItem.primaryImage',
                 'payments:id,rental_id,status',
             ])
             ->latest('id')
@@ -83,19 +97,31 @@ class BookingController extends Controller
             'customer',
             'details.masterItem',
             'details.itemUnit',
+            'returnedBy',
             'payments' => fn ($query) => $query->latest('id'),
         ]);
 
         $latestPayment = $rental->payments->firstWhere('channel', self::MIDTRANS_CHANNEL);
 
-        // Jika payment masih pending dan belum memiliki nomor VA dari Midtrans, generate langsung via Core API
-        if ($latestPayment && $latestPayment->status === 'pending' && empty($latestPayment->va_details)) {
+        // Jika payment masih pending, siapkan detail metode yang dipilih pelanggan.
+        if ($latestPayment && $latestPayment->status === 'pending') {
             try {
-                $midtrans->chargeBankTransfer($latestPayment, 'bca');
-                $latestPayment->refresh();
-                $rental->refresh();
+                if ($latestPayment->payment_channel === 'qris') {
+                    if (empty($latestPayment->qris_details)) {
+                        $midtrans->chargeQris($latestPayment);
+                        $latestPayment->refresh();
+                        $rental->refresh();
+                    }
+                } elseif (empty($latestPayment->va_details)) {
+                    $bank = $this->resolveBank($latestPayment->payment_channel);
+                    if ($bank !== null) {
+                        $midtrans->chargeBankTransfer($latestPayment, $bank);
+                        $latestPayment->refresh();
+                        $rental->refresh();
+                    }
+                }
             } catch (\Throwable $e) {
-                // Abaikan jika ada kegagalan koneksi sesaat
+                report($e);
             }
         }
 
@@ -105,7 +131,7 @@ class BookingController extends Controller
     /**
      * Polling: sinkronkan status pembayaran dengan Midtrans.
      */
-        public function syncPayment(Request $request, string $code, MidtransService $midtrans): JsonResponse
+    public function syncPayment(Request $request, string $code, MidtransService $midtrans): JsonResponse
     {
         $rental = $this->findAuthorizedRental($request, $code);
 
@@ -152,7 +178,7 @@ class BookingController extends Controller
     }
 
     /**
-     * Ambil (atau buat) Snap token untuk rental yang masih menunggu pembayaran.
+     * Ambil rincian nomor Virtual Account untuk rental yang masih menunggu pembayaran.
      */
     public function pay(Request $request, string $code, MidtransService $midtrans): JsonResponse
     {
@@ -170,16 +196,62 @@ class BookingController extends Controller
             ->latest('id')
             ->firstOrFail();
 
-        $selectedBank = $request->input('bank', 'bca');
+        if ($payment->payment_channel === 'qris') {
+            $qrisInfo = $payment->qris_details ?? $midtrans->chargeQris($payment);
 
-        // Panggil Midtrans Core API untuk generate nomor VA langsung dari Sandbox
-        $vaInfo = $midtrans->chargeBankTransfer($payment, $selectedBank);
+            return response()->json([
+                'status' => 'success',
+                'order_id' => $payment->order_id,
+                'is_qris' => true,
+                'qris_info' => $qrisInfo,
+                'amount' => (int) $payment->amount,
+            ]);
+        }
+
+        $selectedBank = $request->input('bank');
+        if (! $selectedBank) {
+            $selectedBank = $this->resolveBank($payment->payment_channel);
+        }
+        abort_unless(
+            is_string($selectedBank) && array_key_exists($selectedBank, config('payment.va_banks', [])),
+            422,
+            'Pilih bank terlebih dahulu.',
+        );
+
+        $vaInfo = $payment->va_details;
+        if (empty($vaInfo)) {
+            $vaInfo = $midtrans->chargeBankTransfer($payment, $selectedBank);
+            $payment->refresh();
+        }
 
         return response()->json([
             'status' => 'success',
             'order_id' => $payment->order_id,
+            'is_qris' => false,
             'va_info' => $vaInfo,
             'amount' => (int) $payment->amount,
+        ]);
+    }
+
+    /**
+     * Sajikan gambar QRIS Midtrans untuk pemilik booking yang berhak.
+     */
+    public function qrisImage(Request $request, string $code, MidtransService $midtrans): Response
+    {
+        $rental = $this->findAuthorizedRental($request, $code);
+        $payment = $this->midtransPayments($rental)
+            ->where('status', self::PAYMENT_PENDING)
+            ->whereIn('payment_type', self::PAYABLE_TYPES)
+            ->where('payment_channel', 'qris')
+            ->latest('id')
+            ->firstOrFail();
+
+        abort_if(empty($payment->qris_details), 404, 'Gambar QRIS belum tersedia.');
+
+        return response($midtrans->getQrisImage($payment), 200, [
+            'Content-Type' => 'image/png',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -197,7 +269,6 @@ class BookingController extends Controller
         $rental->loadMissing([
             'vendor',
             'customer',
-            'pickedUpBy:id,name',
             'pickedUpBy',
             'details.masterItem.category',
             'payments',
@@ -290,6 +361,17 @@ class BookingController extends Controller
         abort_unless(filter_var($photoPath, FILTER_VALIDATE_URL), 404, 'Foto jaminan KTP tidak ditemukan.');
 
         return redirect()->away($photoPath);
+    }
+
+    private function resolveBank(?string $channel): ?string
+    {
+        if (! $channel) {
+            return null;
+        }
+
+        $bank = str_replace('_va', '', strtolower($channel));
+
+        return array_key_exists($bank, config('payment.va_banks', [])) ? $bank : null;
     }
 
     /**

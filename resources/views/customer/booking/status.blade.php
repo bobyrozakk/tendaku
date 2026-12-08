@@ -17,31 +17,33 @@
                         @if(isset($rental) && $rental)
                             <a href="{{ route('customer.booking.index') }}" class="hover:text-avocado-600 transition">Riwayat Sewa</a>
                             <span class="text-wheat-400">/</span>
-                            <span class="text-darkbrown-800 font-semibold">Status #{{ $rental->booking_code }}</span>
+                            <span class="text-darkbrown-800 font-semibold">Status Booking</span>
                         @else
                             <span class="text-darkbrown-800 font-semibold">Riwayat Sewa</span>
                         @endif
                     @else
                         <a href="{{ route('customer.catalog.index') }}" class="hover:text-avocado-600 transition">Katalog</a>
                         <span class="text-wheat-400">/</span>
-                        <span class="text-darkbrown-800 font-semibold">Status #{{ $rental->booking_code }}</span>
+                        <span class="text-darkbrown-800 font-semibold">Status Booking</span>
                     @endauth
                 </nav>
-                <h1 class="text-2xl sm:text-3xl font-extrabold text-darkbrown-900 tracking-tight font-heading">
+                <h1 class="font-display font-normal tracking-tight text-3xl sm:text-4xl text-darkbrown-900">
                     @auth Riwayat & Status Sewa @else Status Booking & Rental @endauth
                 </h1>
-                @auth
-                    <p class="text-xs text-darkbrown-600 mt-1">
-                        Daftar seluruh pesanan peralatan camping dan status sewa Anda di Tendaku.
-                    </p>
-                @endauth
+                <p class="text-sm text-darkbrown-600 mt-1">
+                    @auth
+                        Daftar status pesanan penyewaan camping dan status sewa Anda di Tendaku.
+                    @else
+                        Pantau status pembayaran, serah terima, dan masa sewa pesanan Anda di Tendaku.
+                    @endauth
+                </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-3 self-start sm:self-auto">
                 @if(isset($rental) && $rental)
-                    <div class="flex items-center gap-2.5 px-4 py-2.5 bg-wheat-100 rounded-2xl border border-wheat-300 shadow-tendaku-sm">
+                    <div x-data="{ copied: false }" class="flex items-center gap-4 pl-4 pr-2.5 py-2.5 bg-wheat-100 rounded-2xl border border-wheat-300">
                         <div>
-                            <span class="text-xs font-semibold text-darkbrown-500 block leading-none mb-0.5">Kode booking</span>
+                            <span class="text-xs font-semibold text-darkbrown-500 block leading-none mb-1">Kode booking</span>
                             <span class="font-mono text-sm sm:text-base font-extrabold text-darkbrown-900">#{{ $rental->booking_code }}</span>
                         </div>
                     </div>
@@ -61,11 +63,11 @@
             : false;
 
         $statusLabels = [
-            'pending'   => $isPaid ? 'Menunggu Validasi Kasir' : 'Menunggu Pembayaran',
-            'confirmed' => 'Dikonfirmasi (Siap Pickup)',
+            'pending'   => $isPaid ? 'Menunggu Validasi' : 'Menunggu Pembayaran',
+            'confirmed' => 'Siap Diambil',
             'picked_up' => 'Sedang Dipakai (Disewa)',
-            'returned'  => 'Telah Dikembalikan',
-            'completed' => 'Selesai',
+            'returned'  => 'Menunggu Penyelesaian',
+            'completed' => 'Transaksi Selesai',
             'cancelled' => 'Dibatalkan',
             'expired'   => 'Kedaluwarsa',
         ];
@@ -74,7 +76,6 @@
             'pending'   => 'Menunggu Pembayaran / Validasi',
             'confirmed' => 'Dikonfirmasi (Siap Pickup)',
             'picked_up' => 'Sedang Dipakai (Disewa)',
-            'returned'  => 'Telah Dikembalikan',
             'completed' => 'Selesai',
             'cancelled' => 'Dibatalkan',
             'expired'   => 'Kedaluwarsa',
@@ -86,7 +87,7 @@
         $status = $rental->status;
 
         // Urutan titik timeline dan pemetaan status rental ke titik aktif.
-        $nodeOrder = ['created', 'payment', 'pickup', 'rental', 'return', 'done'];
+        $nodeOrder = ['created', 'payment', 'pickup', 'rental', 'done'];
 
         // Jika pembayaran sudah dibayar (paid) tetapi status rental masih pending (menunggu validasi barcode kasir),
         // tampilan timeline customer sudah maju ke tahap serah terima / pickup
@@ -96,7 +97,7 @@
             'pending'   => $isPaid ? 'pickup' : 'payment',
             'confirmed' => 'pickup',
             'picked_up' => 'rental',
-            'returned'  => 'return',
+            'returned'  => 'done',
             'completed' => 'done',
             'cancelled' => null,
             'expired'   => null,
@@ -109,8 +110,14 @@
         $onlinePayment = $rental->payments->where('channel', 'midtrans')->whereIn('payment_type', ['full', 'dp'])->where('status', 'pending')->sortByDesc('id')->first()
             ?? $latestPayment
             ?? $rental->payments->where('channel', 'midtrans')->sortByDesc('id')->first();
+        $canSelectPayment = $status === 'pending'
+            && ! $isPaid
+            && ! $isExpiredNow
+            && ($onlinePayment === null || $onlinePayment->status === 'pending');
         $paidPayment   = $rental->payments->where('status', 'paid')->sortByDesc('paid_at')->first();
         $vaInfo        = $onlinePayment?->va_details;
+        $isQrisPayment = $onlinePayment?->status === 'pending' && $onlinePayment?->payment_channel === 'qris';
+        $qrisInfo      = $isQrisPayment ? $onlinePayment?->qris_details : null;
 
         $vaBanks = [
             'bca'     => 'BCA',
@@ -118,17 +125,24 @@
             'bri'     => 'BRI',
             'permata' => 'Permata',
             'cimb'    => 'CIMB Niaga',
+            'qris'    => 'QRIS',
         ];
-        $vaBankKey = strtolower((string) ($vaInfo['bank'] ?? ''));
-        $vaBankKey = array_key_exists($vaBankKey, $vaBanks) ? $vaBankKey : 'bca';
+        $selectedBank = strtolower((string) ($onlinePayment?->payment_channel ?? ''));
+        $selectedBank = str_replace('_va', '', $selectedBank);
+        $vaBankKey = strtolower((string) ($vaInfo['bank'] ?? $selectedBank));
+        $vaBankKey = array_key_exists($vaBankKey, $vaBanks) ? $vaBankKey : '';
 
         $fineAmount = $rental->total_late_fee + $rental->total_damage_fee;
         $hasDenda   = ($rental->total_late_fee > 0 || $rental->total_damage_fee > 0);
         $totalFinal = $rental->final_total ?: ($rental->grand_total + $rental->total_late_fee + $rental->total_damage_fee);
         $canPayFine = $hasDenda && Auth::check() && Auth::id() === $rental->user_id;
+        $actualReturnDate = $rental->actual_return_date ?? $rental->returned_at;
+        $lateReturnDays = $rental->lateReturnDays();
+        $isLateReturn = $lateReturnDays > 0;
 
-        $payAmount     = $onlinePayment?->amount ?? $totalFinal;
-        $payTypeLabel  = $onlinePayment?->payment_type === 'dp' ? 'Uang muka (DP)' : 'Pelunasan penuh';
+        $paymentType   = $onlinePayment?->payment_type ?? ((float) $rental->dp_amount > 0 ? 'dp' : 'full');
+        $payAmount     = $onlinePayment?->amount ?? ($paymentType === 'dp' ? $rental->dp_amount : $totalFinal);
+        $payTypeLabel  = $paymentType === 'dp' ? 'Uang muka (DP)' : 'Pelunasan penuh';
         $rupiah        = fn ($n) => 'Rp ' . number_format((int) $n, 0, ',', '.');
         $fmtDateTime   = fn ($d) => $d ? \Carbon\Carbon::parse($d)->translatedFormat('d M Y, H:i') : '';
         $fmtDate       = fn ($d) => $d ? \Carbon\Carbon::parse($d)->translatedFormat('d M Y') : '';
@@ -141,19 +155,29 @@
         $nodes = [
             'created' => ['title' => 'Booking dibuat',        'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
             'payment' => ['title' => 'Pembayaran',            'icon' => 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z'],
-            'pickup'  => ['title' => 'Serah terima alat',     'icon' => 'M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z'],
-            'rental'  => ['title' => 'Sedang disewa',             'icon' => 'M19 20L10 4 1 20h18z'],
-            'return'  => ['title' => 'Pengembalian',          'icon' => 'M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6'],
-            'done'    => ['title' => 'Transaksi selesai',     'icon' => 'M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9'],
+            'pickup'  => ['title' => 'Serah Terima Alat',     'icon' => 'M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z'],
+            'rental'  => ['title' => 'Sedang Disewa',             'icon' => 'M19 20L10 4 1 20h18z'],
+            'done'    => ['title' => 'Transaksi Selesai',     'icon' => 'M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9'],
         ];
 
         $descs = [
             'created' => ['todo' => 'Pesanan tercatat', 'active' => 'Pesanan tercatat', 'done' => 'Pesanan tercatat dengan kode #' . $rental->booking_code],
             'payment' => ['todo' => 'Menunggu tagihan', 'active' => 'Menunggu pembayaran', 'done' => 'Pembayaran terverifikasi'],
-            'pickup'  => ['todo' => 'Disiapkan setelah pembayaran', 'active' => 'Alat siap diserahkan', 'done' => 'Alat telah diserahkan'],
-            'rental'  => ['todo' => 'Dimulai setelah serah terima', 'active' => 'Alat sedang dipakai', 'done' => 'Masa sewa selesai'],
-            'return'  => ['todo' => 'Setelah alat dikembalikan', 'active' => 'Alat diperiksa vendor', 'done' => 'Alat dikembalikan dan diperiksa'],
-            'done'    => ['todo' => 'Setelah semua kewajiban selesai', 'active' => 'Menyelesaikan transaksi', 'done' => 'Seluruh kewajiban sewa selesai'],
+            'pickup'  => [
+                'todo' => 'Disiapkan setelah pembayaran',
+                'active' => $rental->status === 'pending'
+                    ? ($isPaid ? 'Menunggu validasi kasir' : 'Menunggu pembayaran')
+                    : 'Siap diambil',
+                'done' => 'Alat telah diserahkan',
+            ],
+            'rental'  => ['todo' => 'Dimulai setelah serah terima', 'active' => 'Penyewaan sedang berlangsung', 'done' => 'Masa sewa selesai'],
+            'done'    => [
+                'todo' => 'Menunggu pengembalian alat',
+                'active' => $status === 'returned'
+                    ? 'Pengembalian diterima, menunggu penyelesaian'
+                    : 'Menunggu pengembalian alat',
+                'done' => 'Pengembalian dan pemeriksaan telah selesai',
+            ],
         ];
 
         $times = [
@@ -162,29 +186,36 @@
                 ? $fmtDateTime($paidPayment->paid_at)
                 : ($status === 'pending' && $rental->expires_at ? 'Batas ' . $fmtDateTime($rental->expires_at) : ''),
             'pickup'  => $rental->picked_up_at ? $fmtDateTime($rental->picked_up_at) : $fmtDate($rental->pickup_date),
-            'rental'  => $rental->picked_up_at ? $fmtDateTime($rental->picked_up_at) : '',
-            'return'  => $rental->returned_at ? $fmtDateTime($rental->returned_at) : 'Maks ' . $fmtDate($rental->return_date),
-            'done'    => $status === 'completed' ? $fmtDateTime($rental->updated_at) : '',
+            'rental'  => in_array($status, ['returned', 'completed'], true)
+                ? ($rental->returned_at
+                    ? 'Dikembalikan pada ' . $fmtDateTime($rental->returned_at)
+                    : ($rental->actual_return_date ? 'Dikembalikan pada ' . $fmtDate($rental->actual_return_date) : ''))
+                : ($rental->picked_up_at ? 'Aktif sejak ' . $fmtDateTime($rental->picked_up_at) : ''),
+            'done'    => $fmtDateTime(
+                $rental->completed_at
+                    ?? $rental->returned_at
+                    ?? ($status === 'completed' ? $rental->updated_at : null)
+            ),
         ];
 
         // Riwayat aktivitas, semua dari data nyata
         $acts = collect();
         $acts->push(['title' => 'Booking dibuat', 'sub' => '#' . $rental->booking_code, 'at' => $rental->created_at, 'type' => 'doc', 'tone' => 'plain']);
         foreach ($rental->payments as $p) {
-            $isPaid = $p->status === 'paid';
-            $label = $isPaid ? 'Pembayaran diterima' : match ($p->status) {
+            $pPaid = $p->status === 'paid';
+            $label = $pPaid ? 'Pembayaran diterima' : match ($p->status) {
                 'pending'                  => 'Tagihan dibuat',
                 'expire', 'expired'        => 'Tagihan kedaluwarsa',
                 'failed', 'deny', 'cancel' => 'Pembayaran gagal',
                 default                    => 'Tagihan ' . $p->status,
             };
-            $actTime = $isPaid ? ($p->paid_at ?? $p->created_at) : $p->created_at;
+            $actTime = $pPaid ? ($p->paid_at ?? $p->created_at) : $p->created_at;
             $acts->push([
                 'title' => $label,
                 'sub'   => $rupiah($p->amount),
                 'at'    => $actTime ? \Carbon\Carbon::parse($actTime)->timezone(config('app.timezone', 'Asia/Jakarta'))->toIso8601String() : now()->toIso8601String(),
                 'type'  => 'card',
-                'tone'  => $isPaid ? 'green' : ($p->status === 'pending' ? 'amber' : 'red'),
+                'tone'  => $pPaid ? 'green' : ($p->status === 'pending' ? 'amber' : 'red'),
             ]);
         }
         if ($rental->picked_up_at)   $acts->push(['title' => 'Alat diserahkan',      'sub' => '', 'at' => $rental->picked_up_at,   'type' => 'bag',    'tone' => 'green']);
@@ -220,8 +251,14 @@
             'syncUrl'       => route('booking.sync', $rental->booking_code),
             'csrf'          => csrf_token(),
             'vaUrl'         => route('booking.va', $rental->booking_code),
+            'qrisImageUrl'  => route('booking.qris-image', $rental->booking_code),
             'vaBanks'       => $vaBanks,
-            'orderId'       => $onlinePayment?->order_id,
+            'paymentMethod' => $isQrisPayment ? 'qris' : $vaBankKey,
+            'bookingCode'   => $rental->booking_code,
+            'isQrisPayment' => $isQrisPayment,
+            'qrisAvailable' => (bool) $qrisInfo,
+            'qrisRawUrl'    => $qrisInfo['qr_code_url'] ?? null,
+            'orderId'       => $onlinePayment?->status === 'pending' ? $onlinePayment->order_id : null,
             'va'            => $vaInfo ? [
                 'bank'   => $vaBankKey,
                 'number' => $vaInfo['va_number'] ?? '',
@@ -248,8 +285,14 @@
 
         @include('customer.booking.status.sections.expired-notice')
 
-        <div class="status-grid {{ $hasList ? '' : 'no-list' }} {{ $hasRental ? '' : 'no-right' }}">
-            @include('customer.booking.status.sections.history')
+        @if($hasRental)
+            @include('customer.booking.status.sections.history', ['asBar' => true])
+        @endif
+
+        <div class="status-grid {{ $hasRental ? 'no-list' : 'no-right' }}">
+            @unless($hasRental)
+                @include('customer.booking.status.sections.history', ['asBar' => false])
+            @endunless
 
             <main class="status-main space-y-6">
                 @if($hasRental)

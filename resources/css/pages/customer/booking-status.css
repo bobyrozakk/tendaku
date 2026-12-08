@@ -78,6 +78,11 @@
     text-align: left;
 }
 
+.va-bank-btn:focus-visible {
+    outline: 2px solid #6C8B08;
+    outline-offset: -2px;
+}
+
 .va-bank-btn:disabled {
     cursor: wait;
     opacity: 0.6;
@@ -134,6 +139,38 @@
     text-align: left;
     background: transparent;
     cursor: pointer;
+}
+
+@media (max-width: 639px) {
+    .va-pill {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .va-pill-bank {
+        width: 100%;
+        min-width: 0;
+        border-right-width: 0;
+        border-bottom-width: 1px;
+        border-bottom-style: solid;
+        border-radius: 1rem 1rem 0 0;
+    }
+
+    .va-bank-btn {
+        min-height: 44px;
+        padding: 0.5rem 0.85rem;
+        border-radius: 1rem 1rem 0 0;
+    }
+
+    .va-pill-num {
+        flex: 1 1 auto;
+        width: 100%;
+        padding: 0.35rem 0.5rem 0.35rem 0.85rem;
+    }
+
+    .va-opt {
+        min-height: 44px;
+    }
 }
 
 .va-loading {
@@ -252,6 +289,41 @@
     .status-list .bk-body {
         display: block;
         margin-top: 0;
+    }
+}
+
+/* Daftar riwayat sebagai bar di atas konten (layout dua kolom) */
+.status-list--bar .bk-body.is-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+}
+@media (min-width: 768px) {
+    .status-list--bar .bk-body.is-open {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .status-list--bar .bk-body.is-open > :first-child,
+    .status-list--bar .bk-body.is-open > :last-child {
+        grid-column: 1 / -1;
+    }
+}
+@media (min-width: 1024px) {
+    .status-list.status-list--bar {
+        position: static;
+        max-height: none;
+        overflow: visible;
+        padding: 0;
+    }
+    .status-list--bar .bk-toggle {
+        display: flex;
+    }
+    .status-list--bar .bk-body {
+        display: none;
+        margin-top: 0.75rem;
+    }
+    .status-list--bar .bk-body.is-open {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 

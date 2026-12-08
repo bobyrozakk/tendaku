@@ -1,6 +1,8 @@
 <?php
 
+use App\Support\AuthStatusMessage;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Volt\Component;
 
@@ -13,6 +15,8 @@ new #[Layout('layouts.guest')] class extends Component
      */
     public function sendPasswordResetLink(): void
     {
+        $this->email = Str::lower(trim($this->email));
+
         $this->validate([
             'email' => ['required', 'string', 'email'],
         ]);
@@ -20,19 +24,27 @@ new #[Layout('layouts.guest')] class extends Component
         // We will send the password reset link to this user. Once we have attempted
         // to send the link, we will examine the response then see the message we
         // need to show to the user. Finally, we'll send out a proper response.
-        $status = Password::sendResetLink(
-            $this->only('email')
-        );
+        try {
+            $status = Password::sendResetLink(
+                $this->only('email')
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+
+            $this->addError('email', 'Gagal mengirim tautan reset password. Silakan coba beberapa saat lagi.');
+
+            return;
+        }
 
         if ($status != Password::RESET_LINK_SENT) {
-            $this->addError('email', __($status));
+            $this->addError('email', AuthStatusMessage::translate($status));
 
             return;
         }
 
         $this->reset('email');
 
-        session()->flash('status', __($status));
+        session()->flash('status', AuthStatusMessage::translate($status));
     }
 }; ?>
 
@@ -41,8 +53,8 @@ new #[Layout('layouts.guest')] class extends Component
     <x-slot:subheading>Masukkan email akunmu. Kami kirim tautan untuk membuat password baru.</x-slot:subheading>
 
     @if (session('status'))
-        <div role="status" class="mb-6 rounded-lg border border-tendaku-brown/15 bg-tendaku-avocado/10 px-4 py-3 text-sm text-tendaku-brown">
-            {{ session('status') }}
+        <div role="status" class="mb-6 rounded-lg border border-white/20 bg-tendaku-avocado/20 px-4 py-3 text-sm text-white">
+            {{ \App\Support\AuthStatusMessage::translate(session('status')) }}
         </div>
     @endif
 
@@ -56,8 +68,8 @@ new #[Layout('layouts.guest')] class extends Component
         <x-auth.button class="w-full">Kirim tautan reset</x-auth.button>
     </form>
 
-    <p class="mt-8 text-sm text-tendaku-brown/70">
+    <p class="mt-8 text-sm text-white/80">
         Ingat passwordnya?
-        <a href="{{ route('login') }}" wire:navigate class="font-semibold text-tendaku-moss underline-offset-4 hover:underline">Kembali masuk</a>
+        <a href="{{ route('login') }}" wire:navigate class="font-semibold text-avocado-300 underline-offset-4 hover:text-avocado-200 hover:underline">Kembali masuk</a>
     </p>
 </div>

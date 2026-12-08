@@ -1,293 +1,83 @@
 @props(['role' => 'customer'])
 
 @if ($role === 'vendor')
-    <!-- Vendor Sidebar — Collapse to Icons, Expand on Hover -->
-    <aside x-data="{ open: false }"
-           @mouseenter="open = true"
-           @mouseleave="open = false"
-           :class="open ? 'w-64' : 'w-[72px]'"
-           class="sticky top-0 h-screen shrink-0 z-40 flex flex-col transition-all duration-300 ease-in-out shadow-xl"
-           style="background: linear-gradient(180deg, #1e1a10 0%, #2b2202 60%, #1a1800 100%);">
-
-        <!-- Brand Header -->
-        <div class="px-4 py-4 flex items-center gap-3 border-b overflow-hidden" style="border-color: rgba(255,255,255,0.08);">
-            <div class="p-1.5 rounded-xl shrink-0" style="background: rgba(108,139,8,0.18); border: 1px solid rgba(108,139,8,0.3);">
-                <x-application-logo size="md" :withText="false" />
-            </div>
-            <div class="flex-1 min-w-0 transition-opacity duration-200" :class="open ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden'">
-                <h1 class="text-sm font-extrabold tracking-tight leading-none whitespace-nowrap" style="color: #f5e9c8;">Tendaku</h1>
-                <span class="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest mt-1 whitespace-nowrap" style="color: rgba(245,233,200,0.45);">
-                    <span class="w-1.5 h-1.5 rounded-full bg-avocado-400 animate-pulse"></span>
-                    Portal Vendor
-                </span>
-            </div>
-        </div>
-
-        <!-- Navigation Links -->
-        <nav class="flex-1 pt-4 px-2.5 space-y-1 overflow-hidden">
-            <p class="px-2 text-[10px] font-bold uppercase tracking-widest mb-3 transition-all duration-200 whitespace-nowrap"
-               :class="open ? 'opacity-60' : 'opacity-0 h-0 mb-0 overflow-hidden'" style="color: rgba(245,233,200,0.5);">Menu Utama</p>
-
-            @if (auth()->check() && auth()->user()->isVendorOwner())
-                <!-- Dashboard Owner -->
-                <a href="{{ route('vendor.owner.dashboard') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-semibold transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('vendor.owner.dashboard')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('vendor.owner.dashboard') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('vendor.owner.dashboard') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="house" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Dashboard Owner</span>
-                </a>
-
-                <!-- Pendapatan & Pencairan Owner -->
-                <a href="{{ route('vendor.pendapatan') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('vendor.pendapatan*')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('vendor.pendapatan*') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('vendor.pendapatan*') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65);' }">
-                    <i data-lucide="wallet" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Pendapatan</span>
-                </a>
-
-                <!-- Produk Owner -->
-                <a href="{{ route('vendor.products.index') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('vendor.products.*')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('vendor.products.*') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('vendor.products.*') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="package" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Produk Owner</span>
-                </a>
-
-                <!-- Paket Camping Owner -->
-                <a href="{{ route('vendor.packages.index') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('vendor.packages.*')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('vendor.packages.*') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('vendor.packages.*') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="tent-tree" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Paket Camping</span>
-                </a>
-
-                <!-- Kategori Owner -->
-                <a href="{{ route('vendor.categories.index') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('vendor.categories.*')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('vendor.categories.*') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('vendor.categories.*') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="layers" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Kategori Owner</span>
-                </a>
-
-                <!-- Unit Owner -->
-                <a href="{{ route('vendor.units') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('vendor.units')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('vendor.units') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('vendor.units') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="tag" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Unit Owner</span>
-                </a>
-
-                <!-- Manajemen Kasir -->
-                <a href="{{ route('vendor.cashiers.index') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('vendor.cashiers.*')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('vendor.cashiers.*') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('vendor.cashiers.*') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="users" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Manajemen Kasir</span>
-                </a>
-            @else
-                <!-- Dashboard Kasir -->
-                <a href="{{ route('kasir.dashboard') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-semibold transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('kasir.dashboard')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('kasir.dashboard') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('kasir.dashboard') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="house" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Dashboard Kasir</span>
-                </a>
-
-                <!-- Status Unit Alat (Kasir View) -->
-                <a href="{{ route('kasir.units') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('kasir.units')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('kasir.units') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('kasir.units') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="boxes" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Status Unit Alat</span>
-                </a>
-
-                <!-- Pickup / Serah Terima -->
-                <a href="{{ route('kasir.pickup') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('kasir.pickup')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('kasir.pickup') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('kasir.pickup') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="arrow-left-right" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Pickup / Serah Terima</span>
-                </a>
-
-                <!-- Inspeksi & Retur -->
-                <a href="{{ route('kasir.return') }}"
-                   wire:navigate
-                   class="group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 overflow-hidden"
-                   :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-                   style="{{ request()->routeIs('kasir.return')
-                       ? 'background: linear-gradient(135deg, #6c8b08 0%, #4e6506 100%); box-shadow: 0 4px 14px rgba(108,139,8,0.35); color: white;'
-                       : 'color: rgba(245,233,200,0.65);' }}"
-                   onmouseover="if (!{{ request()->routeIs('kasir.return') ? 'true' : 'false' }}) { this.style.background='rgba(255,255,255,0.08)'; this.style.color='#ffffff'; }"
-                   onmouseout="if (!{{ request()->routeIs('kasir.return') ? 'true' : 'false' }}) { this.style.background='transparent'; this.style.color='rgba(245,233,200,0.65)'; }">
-                    <i data-lucide="clipboard-check" class="w-5 h-5 shrink-0"></i>
-                    <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Inspeksi & Retur</span>
-                </a>
-            @endif
-
-            <!-- Divider -->
-            <div class="my-3 mx-1 border-t" style="border-color: rgba(255,255,255,0.07);"></div>
-
-            <!-- Design System -->
-            <!-- <a href="{{ url('/design-system') }}"
-               class="group relative flex items-center gap-3 rounded-xl text-sm font-semibold transition-all duration-150 overflow-hidden"
-               :class="open ? 'px-3.5 py-2.5' : 'px-0 py-2.5 justify-center'"
-               style="background: rgba(213,160,7,0.10); border: 1px solid rgba(213,160,7,0.22); color: rgba(251,206,107,0.9);">
-                <svg class="w-5 h-5 shrink-0" style="color: #d5a007;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
-                </svg>
-                <span class="whitespace-nowrap transition-all duration-200" :class="open ? 'opacity-100 w-auto' : 'opacity-0 w-0 overflow-hidden'">Design System</span>
-            </a> -->
-        </nav>
-    </aside>
-
+    <x-vendor.sidebar />
 @else
-    <!-- Customer Top Navigation Bar -->
-    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-wheat-200">
-        <!-- Top Announcement Bar -->
-        <div class="text-darkbrown-900 text-[11px] sm:text-xs font-semibold py-1.5 px-4 text-center border-b border-wheat-300/60"
-             style="background: linear-gradient(90deg, #f9e3b6 0%, #fbce6b 40%, #f5d97a 60%, #f9e3b6 100%);">
-            ⛺ Promo Petualangan Spesial: Diskon Sewa Tenda Dome & Paket Camping Hemat Akhir Pekan!
-        </div>
-
-        <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <!-- Customer Top Navigation Bar Container -->
+    <div x-data="{ mobileOpen: false, scrolled: false }"
+         x-init="scrolled = window.scrollY > 8"
+         @scroll.window.passive="scrolled = window.scrollY > 8"
+         class="sticky top-0 z-50">
+        <!-- Customer Top Navigation Bar -->
+        <header x-ref="navbarHeader"
+                class="tendaku-navbar"
+                :class="{ 'is-scrolled': scrolled || mobileOpen }">
+        <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
             <!-- Brand Logo -->
-            <div class="flex items-center gap-6">
-                <a href="{{ url('/') }}" class="focus:outline-none">
-                    <x-application-logo size="md" />
+            <div class="flex items-center gap-6 lg:gap-10">
+                <a href="{{ url('/') }}" class="focus:outline-none focus-visible:ring-2 focus-visible:ring-sunglow-300/60 rounded-lg flex items-center group py-1" aria-label="Tendaku">
+                    <img src="{{ asset('images/Logo.svg') }}"
+                         alt="Tendaku"
+                         class="h-10 sm:h-11 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
+                         style="filter: brightness(1.22) drop-shadow(0 1px 2px rgba(0,0,0,0.6));"
+                         width="48" height="48">
                 </a>
 
                 <!-- Nav Links Desktop -->
-                <div class="hidden md:flex items-center space-x-1">
+                <div class="hidden md:flex items-center gap-1">
                     <a href="{{ url('/') }}"
-                       class="px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-150
-                              {{ request()->is('/') ? 'text-avocado-700 bg-avocado-50 shadow-sm' : 'text-darkbrown-700 hover:text-darkbrown-900 hover:bg-wheat-100' }}">
+                       class="tendaku-nav-link {{ request()->is('/') ? 'is-active' : '' }}">
                         Beranda
                     </a>
                     <a href="{{ url('/katalog') }}"
-                       class="px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-150
-                              {{ request()->routeIs('customer.catalog.index', 'customer.product.show', 'checkout.index') ? 'text-avocado-700 bg-avocado-50 shadow-sm' : 'text-darkbrown-700 hover:text-darkbrown-900 hover:bg-wheat-100' }}">
+                       class="tendaku-nav-link {{ request()->routeIs('customer.catalog.index', 'customer.product.show', 'checkout.index') ? 'is-active' : '' }}">
                         Katalog Alat
-                    </a>
-                    <a href="{{ route('customer.rental-status.index') }}"
-                       title="Cek status penyewaan dengan kode dari receipt"
-                       class="px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-150
-                              {{ request()->routeIs('customer.rental-status.*') ? 'text-avocado-700 bg-avocado-50 shadow-sm' : 'text-darkbrown-700 hover:text-darkbrown-900 hover:bg-wheat-100' }}">
-                        Status Sewa
                     </a>
                     @auth
                         <a href="{{ route('customer.packages.index') }}"
                            title="Paket camping siap sewa"
-                           class="px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-150
-                                  {{ request()->routeIs('customer.packages.*') ? 'text-avocado-700 bg-avocado-50 shadow-sm' : 'text-darkbrown-700 hover:text-darkbrown-900 hover:bg-wheat-100' }}">
+                           class="tendaku-nav-link {{ request()->routeIs('customer.packages.*') ? 'is-active' : '' }}">
                             Paket Camping
                         </a>
                     @endauth
                     @auth
-                        <a href="{{ route('customer.weather.index') }}"
-                           title="Prakiraan cuaca spot camping"
-                           class="px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-150
-                                  {{ request()->routeIs('customer.weather.index') ? 'text-avocado-700 bg-avocado-50 shadow-sm' : 'text-darkbrown-700 hover:text-darkbrown-900 hover:bg-wheat-100' }}">
-                            Cuaca
-                        </a>
-                    @endauth
-                    @auth
                         <a href="{{ route('customer.booking.index') }}"
-                           class="px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-150
-                                  {{ request()->routeIs('customer.booking.index', 'booking.status', 'booking.receipt', 'booking.receipt.photo') ? 'text-avocado-700 bg-avocado-50 shadow-sm' : 'text-darkbrown-700 hover:text-darkbrown-900 hover:bg-wheat-100' }}">
+                           class="tendaku-nav-link {{ request()->routeIs('customer.booking.index', 'booking.status', 'booking.receipt', 'booking.receipt.photo') ? 'is-active' : '' }}">
                             Riwayat Sewa
                         </a>
                     @endauth
-                    <!-- Design System pill -->
-                    <a href="{{ url('/design-system') }}"
-                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-150"
-                       style="background: rgba(213,160,7,0.12); color: #8a6500; border: 1px solid rgba(213,160,7,0.3);"
-                       onmouseover="this.style.background='rgba(213,160,7,0.2)'" onmouseout="this.style.background='rgba(213,160,7,0.12)'">
-                        <span class="w-1.5 h-1.5 rounded-full" style="background: #d5a007;"></span>
-                        Design System
-                    </a>
+                    @guest
+                        <a href="{{ route('customer.rental-status.index') }}"
+                           title="Cek status sewa dengan kode receipt"
+                           class="tendaku-nav-link {{ request()->routeIs('customer.rental-status.*') ? 'is-active' : '' }}">
+                            Status Sewa
+                        </a>
+                    @endguest
                 </div>
             </div>
 
             <!-- Right Actions -->
-            <div class="flex items-center gap-2 sm:gap-2.5">
-                <!-- Status Sewa (akses cepat di layar kecil) -->
-                <a href="{{ route('customer.rental-status.index') }}"
-                   class="md:hidden p-2 text-avocado-700 bg-avocado-50 hover:bg-avocado-100 rounded-xl transition-all duration-150 flex items-center justify-center"
-                   title="Cek Status Sewa"
-                   aria-label="Cek Status Sewa">
-                    <i data-lucide="package-search" class="w-5 h-5"></i>
-                </a>
+            <div class="flex items-center gap-2 sm:gap-3">
+                @guest
+                    <!-- Akses cepat cek status di layar kecil (khusus tamu) -->
+                    <a href="{{ route('customer.rental-status.index') }}"
+                       class="tendaku-nav-icon md:hidden"
+                       title="Cek Status Sewa"
+                       aria-label="Cek Status Sewa">
+                        <i data-lucide="package-search" class="w-5 h-5"></i>
+                    </a>
+                @endguest
 
-                <!-- Search -->
-                <button class="p-2 text-darkbrown-600 hover:text-darkbrown-900 hover:bg-wheat-100 rounded-xl transition-all duration-150 flex items-center justify-center" title="Cari alat camping">
-                    <i data-lucide="search" class="w-5 h-5"></i>
-                </button>
 
                 <!-- Cart (khusus member yang sudah login) -->
                 @auth
                     @php
-                        $activeCart = app(\App\Services\Booking\CartService::class)->get(auth()->user());
-                        $cartQty = is_array($activeCart) ? (int) ($activeCart['qty'] ?? 0) : 0;
+                        try {
+                            $activeCart = app(\App\Services\Booking\CartService::class)->get(auth()->user());
+                            $cartQty = is_array($activeCart) ? (int) ($activeCart['qty'] ?? 0) : 0;
+                        } catch (\Exception) {
+                            $cartQty = 0;
+                        }
                     @endphp
                     <div
                         x-data="{ qty: {{ $cartQty }} }"
@@ -297,16 +87,16 @@
                         "
                     >
                         <a href="{{ route('customer.cart.index') }}"
-                           class="relative p-2 text-darkbrown-700 hover:text-darkbrown-900 hover:bg-wheat-100 rounded-xl transition-all duration-150 flex items-center justify-center"
+                           class="tendaku-nav-icon relative"
                            title="Keranjang Sewa"
+                           aria-label="Keranjang Sewa"
                         >
                             <i data-lucide="shopping-cart" class="w-5 h-5"></i>
                             <span
                                 x-show="qty > 0"
                                 x-cloak
                                 x-text="qty"
-                                class="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] px-0.5 rounded-full font-bold text-[10px] flex items-center justify-center text-white"
-                                style="background: linear-gradient(135deg, #d5a007, #fbce6b); box-shadow: 0 1px 6px rgba(213,160,7,0.5);"
+                                class="absolute -top-0.5 -right-0.5 min-w-[1.25rem] h-5 px-1 rounded-full bg-sunglow-300 font-bold text-xs flex items-center justify-center text-darkbrown-900"
                             >
                                 {{ $cartQty > 0 ? $cartQty : '' }}
                             </span>
@@ -326,39 +116,172 @@
                         @endphp
 
                         <a href="{{ $vendorDashboard }}"
-                           class="btn-tendaku-primary !py-2 !px-3.5 text-xs sm:text-sm">
-                            Dashboard Vendor
+                           class="btn-tendaku-primary min-h-[44px] !py-2 !px-3 sm:!px-3.5 text-xs sm:text-sm shrink-0 whitespace-nowrap">
+                            <span class="sm:hidden">Dashboard</span>
+                            <span class="hidden sm:inline">Dashboard Vendor</span>
                         </a>
                     @elseif (auth()->user()->isSuperAdmin())
                         <a href="{{ route('dashboard') }}"
-                           class="btn-tendaku-primary !py-2 !px-3.5 text-xs sm:text-sm">
-                            Dashboard Admin
+                           class="btn-tendaku-primary min-h-[44px] !py-2 !px-3 sm:!px-3.5 text-xs sm:text-sm shrink-0 whitespace-nowrap">
+                            <span class="sm:hidden">Dashboard</span>
+                            <span class="hidden sm:inline">Dashboard Admin</span>
                         </a>
                     @else
+                        @php
+                            $navbarUser = auth()->user();
+                        @endphp
                         <a href="{{ route('profile') }}"
-                           class="hidden sm:inline-flex btn-tendaku-secondary !py-2 !px-3.5 text-xs sm:text-sm">
-                            Akun Saya
+                           class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full p-0.5 transition-all duration-200 hover:ring-2 hover:ring-sunglow-400/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-sunglow-300"
+                           title="{{ $navbarUser->name }} (Akun Saya)"
+                           aria-label="Akun Saya">
+                            @if ($navbarUser->avatar_url)
+                                <img src="{{ $navbarUser->avatar_url }}"
+                                     alt="{{ $navbarUser->name }}"
+                                     referrerpolicy="no-referrer"
+                                     class="w-9 h-9 rounded-full object-cover border border-white/20 shadow-sm"
+                                     onerror="this.onerror=null; this.parentElement.innerHTML='<span class=\'w-9 h-9 rounded-full bg-gradient-to-br from-sunglow-300 to-goldenrod-500 text-darkbrown-900 font-bold text-xs flex items-center justify-center border border-white/20 shadow-sm\'>{{ addslashes($navbarUser->initials) }}</span>';">
+                            @else
+                                <span class="w-9 h-9 rounded-full bg-gradient-to-br from-sunglow-300 to-goldenrod-500 text-darkbrown-900 font-bold text-xs flex items-center justify-center border border-white/20 shadow-sm tracking-wider">
+                                    {{ $navbarUser->initials }}
+                                </span>
+                            @endif
                         </a>
                     @endif
 
                     {{-- Logout (gaya sama dengan tombol logout kasir) --}}
-                    <form method="POST" action="{{ route('logout') }}" class="inline-block">
+                    <form method="POST" action="{{ route('logout') }}" class="hidden md:inline-block">
                         @csrf
                         <button type="submit"
-                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100/90 border border-red-200/90 transition-all duration-150 shadow-sm cursor-pointer"
+                                class="tendaku-nav-icon text-red-300/90 hover:text-red-200 hover:bg-red-500/15 cursor-pointer"
                                 title="Keluar dari sesi akun">
                             <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
                         </button>
                     </form>
                 @else
-                    <a href="{{ route('login') }}" class="hidden sm:inline-flex btn-tendaku-secondary !py-2 !px-3.5 text-xs sm:text-sm">
+                    <a href="{{ route('login') }}" class="tendaku-nav-btn-secondary hidden sm:inline-flex">
                         Masuk
                     </a>
-                    <a href="{{ route('register') }}" class="btn-tendaku-primary !py-2 !px-3.5 text-xs sm:text-sm">
+                    <a href="{{ route('register') }}"
+                       class="tendaku-nav-btn-primary hidden sm:inline-flex">
                         Daftar
                     </a>
                 @endauth
+
+                <!-- Mobile Hamburger Toggle -->
+                <button @click="mobileOpen = !mobileOpen"
+                        class="tendaku-nav-icon md:hidden cursor-pointer"
+                        aria-label="Menu Navigasi">
+                    <i data-lucide="menu" class="w-5 h-5" x-show="!mobileOpen"></i>
+                    <i data-lucide="x" class="w-5 h-5" x-show="mobileOpen" x-cloak></i>
+                </button>
             </div>
         </nav>
+
+        <!-- Mobile Drawer Navigation -->
+        <div
+            x-show="mobileOpen"
+            x-cloak
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 -translate-y-2"
+            x-transition:enter-end="opacity-100 translate-y-0"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 translate-y-0"
+            x-transition:leave-end="opacity-0 -translate-y-2"
+            class="md:hidden px-4 pt-2 pb-5 space-y-1 border-t border-white/10"
+        >
+            <a
+                href="{{ url('/') }}"
+                class="tendaku-nav-link tendaku-nav-link-block {{ request()->is('/') ? 'is-active' : '' }}"
+            >
+                Beranda
+            </a>
+
+            <a
+                href="{{ url('/katalog') }}"
+                class="tendaku-nav-link tendaku-nav-link-block {{ request()->routeIs('customer.catalog.index', 'customer.product.show') ? 'is-active' : '' }}"
+            >
+                Katalog Alat
+            </a>
+
+            @guest
+                <a
+                    href="{{ route('customer.rental-status.index') }}"
+                    class="tendaku-nav-link tendaku-nav-link-block {{ request()->routeIs('customer.rental-status.*') ? 'is-active' : '' }}"
+                >
+                    Status Sewa
+                </a>
+            @endguest
+
+            @auth
+                <a
+                    href="{{ route('customer.packages.index') }}"
+                    class="tendaku-nav-link tendaku-nav-link-block"
+                >
+                    Paket Camping
+                </a>
+
+                <a
+                    href="{{ route('customer.booking.index') }}"
+                    class="tendaku-nav-link tendaku-nav-link-block"
+                >
+                    Riwayat Sewa
+                </a>
+
+                <a
+                    href="{{ route('profile') }}"
+                    class="tendaku-nav-link tendaku-nav-link-block flex items-center gap-2.5"
+                >
+                    @if (auth()->user()->avatar_url)
+                        <img
+                            src="{{ auth()->user()->avatar_url }}"
+                            alt="{{ auth()->user()->name }}"
+                            referrerpolicy="no-referrer"
+                            class="w-6 h-6 rounded-full object-cover border border-white/20 shadow-sm"
+                            onerror="this.onerror=null; this.parentElement.querySelector('.mobile-initials-fallback')?.classList.remove('hidden'); this.remove();"
+                        >
+                        <span class="mobile-initials-fallback hidden w-6 h-6 rounded-full bg-sunglow-300 text-darkbrown-900 font-bold text-xs flex items-center justify-center border border-white/20 shadow-sm">
+                            {{ auth()->user()->initials }}
+                        </span>
+                    @else
+                        <span class="w-6 h-6 rounded-full bg-sunglow-300 text-darkbrown-900 font-bold text-xs flex items-center justify-center border border-white/20 shadow-sm">
+                            {{ auth()->user()->initials }}
+                        </span>
+                    @endif
+
+                    <span>Akun Saya</span>
+                </a>
+
+                {{-- Logout khusus mobile --}}
+                <form method="POST" action="{{ route('logout') }}" class="mt-2 border-t border-white/10 pt-3">
+                    @csrf
+                    <button
+                        type="submit"
+                        class="tendaku-nav-link tendaku-nav-link-block flex w-full items-center gap-2.5 text-red-300/90 hover:bg-red-500/10 hover:text-red-200"
+                    >
+                        <i data-lucide="log-out" class="h-4 w-4 shrink-0"></i>
+                        <span>Keluar</span>
+                    </button>
+                </form>
+            @endauth
+
+            @guest
+                <div class="mt-2 flex items-center justify-center gap-2 border-t border-white/10 pt-3">
+                    <a
+                        href="{{ route('login') }}"
+                        class="tendaku-nav-btn-secondary flex-1"
+                    >
+                        Masuk
+                    </a>
+
+                    <a
+                        href="{{ route('register') }}"
+                        class="tendaku-nav-btn-primary flex-1"
+                    >
+                        Daftar
+                    </a>
+                </div>
+            @endguest
+        </div>
     </header>
+    </div>
 @endif

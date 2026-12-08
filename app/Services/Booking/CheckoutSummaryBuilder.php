@@ -25,29 +25,6 @@ class CheckoutSummaryBuilder
         return max(1, (int) ($cart['quantity'] ?? $cart['qty'] ?? 1));
     }
 
-    public function deliveryFeeAmount(Vendor $vendor): int
-    {
-        return (int) (
-            $vendor->delivery_fee
-            ?: config('booking.delivery_fee', 20000)
-        );
-    }
-
-    /**
-     * Ongkir hanya untuk user login yang memilih delivery.
-     */
-    public function deliveryFee(
-        Vendor $vendor,
-        string $pickupMethod,
-        bool $isLoggedIn
-    ): int {
-        if (! $isLoggedIn || $pickupMethod !== self::PICKUP_DELIVERY) {
-            return 0;
-        }
-
-        return $this->deliveryFeeAmount($vendor);
-    }
-
     /**
      * Membuat ringkasan checkout untuk keranjang multi-item
      * maupun struktur keranjang lama (single-item).
@@ -81,7 +58,7 @@ class CheckoutSummaryBuilder
             $rawItems
         ));
 
-        $masterItems = MasterItem::with(['vendor', 'category'])
+        $masterItems = MasterItem::with(['vendor', 'category', 'primaryImage'])
             ->whereIn('id', $masterItemIds)
             ->get()
             ->keyBy('id');
@@ -156,8 +133,8 @@ class CheckoutSummaryBuilder
                 Carbon::parse($cart['return_date'])->toDateString()
             );
 
-            // Jumlah yang ditagih = jumlah yang ditampilkan (tidak melebihi stok).
-            $qty = min($requestedQty, $stock);
+            $quantityLimit = max(1, app(AvailabilityService::class)->getCandidateUnitsQuery($itemModel->id)->count());
+            $qty = min($requestedQty, $quantityLimit);
 
             $dailyRate = (int) $itemModel->daily_rate;
             $depositPerUnit = (int) $itemModel->deposit_amount;
@@ -173,28 +150,45 @@ class CheckoutSummaryBuilder
                 $dailyRate,
                 $depositPerUnit,
                 $subtotal,
-                $stock
+                $stock,
+                $quantityLimit
             );
         }
 
-        $deliveryFee = $this->deliveryFee(
-            $vendor,
-            $pickupMethod,
-            $isLoggedIn
-        );
-
-        $grandTotal = max(0, $totalSubtotal + $deliveryFee - $discount);
+        $deliveryFee = $pickupMethod === self::PICKUP_DELIVERY ? null : 0;
+        $grandTotal = $deliveryFee === null ? null : max(0, $totalSubtotal - $discount);
 
         $payments = app(PaymentService::class);
-        $dpPercentage = $payments->resolveDpPercentage($vendor->dp_percentage);
+        $dpPercentage = $payments->dpPercentage();
 
-        $dpAmount = intdiv(
+        $dpAmount = $deliveryFee === null ? null : intdiv(
             max(0, $totalSubtotal + $deliveryFee - $discount) * $dpPercentage + 99,
             100
         );
 
+        $bookedDates = [];
+        $availabilityService = app(AvailabilityService::class);
+        $calFrom = Carbon::today();
+        $calTo = Carbon::today()->addDays(120);
+
+        foreach ($itemsData as $itemEntry) {
+            try {
+                $dates = $availabilityService->getBookedDates(
+                    (int) $itemEntry['id'],
+                    $calFrom,
+                    $calTo,
+                    (int) ($itemEntry['qty'] ?? 1)
+                );
+                foreach ($dates as $d) {
+                    $bookedDates[$d] = true;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
         return [
             'booking_code' => 'TDK-PENDING',
+            'booked_dates' => array_keys($bookedDates),
             'status' => 'pending',
             'status_label' => 'Menunggu Pembayaran',
             'created_at' => now()->format('d F Y, H:i T'),
@@ -225,6 +219,8 @@ class CheckoutSummaryBuilder
             'return_time' => $this->clock($returnTime),
 
             'rental_days' => $rentalDays,
+            'pickup_date_iso' => Carbon::parse($cart['pickup_date'])->toDateString(),
+            'return_date_iso' => Carbon::parse($cart['return_date'])->toDateString(),
             'pickup_method' => $pickupMethod,
             'delivery_address' => $user?->address ?? '',
             'delivery_notes' => '',
@@ -236,7 +232,6 @@ class CheckoutSummaryBuilder
             'admin_fee' => 0,
             'deposit' => 0,
             'delivery_fee' => $deliveryFee,
-            'delivery_fee_amount' => $this->deliveryFeeAmount($vendor),
             'discount' => $discount,
             'grand_total' => $grandTotal,
 
@@ -279,7 +274,8 @@ class CheckoutSummaryBuilder
         int $dailyRate,
         int $depositPerUnit,
         int $subtotal,
-        int $realStock
+        ?int $realStock,
+        int $quantityLimit
     ): array {
         return [
             'id' => $item->id,
@@ -288,32 +284,25 @@ class CheckoutSummaryBuilder
             'variant' => '',
             'specs' => $item->description ?? '',
             'price_per_day' => $dailyRate,
+            'weight_kg' => (float) $item->weight_kg,
             'deposit_per_unit' => $depositPerUnit,
             'qty' => $qty,
             'stock' => $realStock,
-            'max_qty' => $realStock,
+            'max_qty' => $quantityLimit,
             'subtotal' => $subtotal,
             'icon' => $item->category?->icon,
+            'image_url' => $item->image_url ?: $item->primaryImage?->image_url,
         ];
     }
 
     /**
-     * Stok unit yang bisa disewa untuk rentang tanggal keranjang (minimal 1).
+     * Ketersediaan untuk periode acuan; tidak digunakan sebagai batas pemilihan jadwal lain.
      */
-    private function stockFor(MasterItem $item, string $pickupDate, string $returnDate): int
+    private function stockFor(MasterItem $item, string $pickupDate, string $returnDate): ?int
     {
-        $available = app(AvailabilityService::class)->checkAvailability(
-            $item->id,
-            $pickupDate,
-            $returnDate
-        );
+        $availability = app(CatalogAvailability::class);
 
-        return max(
-            1,
-            $available ?: $item->units()
-                ->where('status', '!=', 'retired')
-                ->count()
-        );
+        return $availability->stock($item->id, $availability->dateRange($pickupDate, $returnDate));
     }
 
     private function paymentMethods(): array

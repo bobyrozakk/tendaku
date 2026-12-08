@@ -216,6 +216,12 @@ class CatalogIndexTest extends TestCase
             ->assertSee('Tenda Consina 4P')
             ->assertDontSee('Kompor Portable');
 
+        // Pencarian tidak membedakan huruf besar/kecil (relevan untuk PostgreSQL).
+        Livewire::test(CatalogIndex::class)
+            ->set('search', 'consina')
+            ->assertSee('Tenda Consina 4P')
+            ->assertDontSee('Kompor Portable');
+
         // Filter vendor
         Livewire::test(CatalogIndex::class)
             ->set('vendorId', $vendor2->id)
@@ -235,9 +241,32 @@ class CatalogIndexTest extends TestCase
             ->assertDontSee('Tenda Consina 4P');
     }
 
+    public function test_clear_price_and_date_filters_reset_the_selected_ranges(): void
+    {
+        Livewire::test(CatalogIndex::class)
+            ->set('minPrice', '10000')
+            ->set('maxPrice', '50000')
+            ->set('startDate', '2026-10-11')
+            ->set('endDate', '2026-10-12')
+            ->call('clearPriceRange')
+            ->assertSet('minPrice', null)
+            ->assertSet('maxPrice', null)
+            ->call('clearDateRange')
+            ->assertSet('startDate', null)
+            ->assertSet('endDate', null);
+    }
+
+    public function test_incomplete_date_filter_asks_for_the_missing_end_date(): void
+    {
+        Livewire::test(CatalogIndex::class)
+            ->set('startDate', '2026-10-11')
+            ->set('onlyAvailable', true)
+            ->assertSee('Lengkapi tanggal mulai dan selesai untuk memeriksa ketersediaan alat.');
+    }
+
     public function test_catalog_pagination(): void
     {
-        // Buat 15 item untuk menguji pagination 12 per halaman
+        // Buat 15 item untuk menguji paginasi 12 per halaman
         for ($i = 1; $i <= 15; $i++) {
             MasterItem::create([
                 'vendor_id' => $this->activeVendor->id,
@@ -251,9 +280,20 @@ class CatalogIndexTest extends TestCase
 
         $component = Livewire::test(CatalogIndex::class);
         $this->assertCount(12, $component->viewData('items')->items());
+        $component->assertSee('Barang Camping 01')
+            ->assertSee('Barang Camping 12')
+            ->assertDontSee('Barang Camping 13')
+            ->assertDontSee('Bagian 1')
+            ->assertDontSee('Bagian 2')
+            ->assertSee('data-lucide="chevron-left"', false)
+            ->assertSee('data-lucide="chevron-right"', false);
 
+        // Halaman 2: menampilkan alat ke 13-15 (3 alat)
         $component->call('setPage', 2);
         $this->assertCount(3, $component->viewData('items')->items());
+        $component->assertSee('Barang Camping 13')
+            ->assertSee('Barang Camping 15')
+            ->assertDontSee('Barang Camping 01');
     }
 
     public function test_product_detail_page_renders_with_real_data(): void

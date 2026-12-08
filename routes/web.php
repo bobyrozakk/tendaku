@@ -9,11 +9,16 @@ use App\Http\Controllers\Customer\BookingVaController;
 use App\Http\Controllers\Customer\CampingPackageController as CustomerCampingPackageController;
 use App\Http\Controllers\Customer\CartController;
 use App\Http\Controllers\Customer\CatalogController;
+use App\Http\Controllers\Customer\CheckoutAvailabilityController;
 use App\Http\Controllers\Customer\CheckoutController;
 use App\Http\Controllers\Customer\PackageCheckoutController;
 use App\Http\Controllers\Customer\PaymentRetryController;
 use App\Http\Controllers\Customer\RentalStatusLookupController;
+use App\Http\Controllers\Customer\ShippingPreviewController;
 use App\Http\Controllers\Customer\StoreController;
+use App\Http\Controllers\Kasir\FineQrisImageController;
+use App\Http\Controllers\PageController;
+use App\Http\Controllers\ReverseGeocodingController;
 use App\Http\Controllers\Vendor\CampingPackageController;
 use App\Http\Controllers\Vendor\CashierController;
 use App\Http\Controllers\Vendor\CategoryController;
@@ -21,13 +26,20 @@ use App\Http\Controllers\Vendor\OwnerDashboardController;
 use App\Http\Controllers\Vendor\ProductController;
 use App\Http\Controllers\Vendor\RevenueController as VendorRevenueController;
 use App\Http\Controllers\Vendor\SettlementInvoiceController as VendorSettlementInvoiceController;
+use App\Http\Controllers\Vendor\ShippingSettingController;
 use App\Http\Controllers\Vendor\UnitController;
 use App\Http\Controllers\Webhook\MidtransWebhookController;
+use App\Http\Middleware\RedirectIfUnverified;
 use App\Livewire\Kasir\ProfileKasir;
 use Illuminate\Support\Facades\Route;
 
 // 1. Beranda (Home)
-Route::view('/', 'welcome')->name('home');
+Route::get('/', [CatalogController::class, 'home'])->name('home');
+
+// Halaman Informasi Publik
+Route::get('/layanan', [PageController::class, 'layanan'])->name('layanan');
+Route::get('/bantuan', [PageController::class, 'bantuan'])->name('bantuan');
+Route::get('/hubungi-kami', [PageController::class, 'hubungiKami'])->name('hubungi-kami');
 
 // Keranjang Sewa
 Route::get('/keranjang', [CartController::class, 'index'])->name('customer.cart.index');
@@ -39,17 +51,28 @@ Route::get('/cart', fn () => redirect()->route('customer.cart.index'));
 
 // 2. Booking / Checkout Flow
 Route::prefix('katalog/booking')->group(function () {
+    Route::post('shipping-preview', ShippingPreviewController::class)
+        ->withoutMiddleware(RedirectIfUnverified::class)
+        ->middleware('throttle:90,1')
+        ->name('checkout.shipping.preview');
+    Route::get('availability', CheckoutAvailabilityController::class)
+        ->withoutMiddleware(RedirectIfUnverified::class)
+        ->middleware('throttle:90,1')
+        ->name('checkout.availability');
     Route::get('/', [CheckoutController::class, 'index'])->name('checkout.index');
-    Route::post('/', [CheckoutController::class, 'store'])->name('checkout.store');
+    Route::post('/', [CheckoutController::class, 'store'])->block(120, 5)->name('checkout.store');
     Route::get('status/{code}', [BookingController::class, 'status'])->name('booking.status');
     Route::post('status/{code}/sync', [BookingController::class, 'syncPayment'])->name('booking.sync');
+    Route::get('status/{code}/qris-image', [BookingController::class, 'qrisImage'])
+        ->middleware('throttle:30,1')
+        ->name('booking.qris-image');
     Route::post('status/{code}/pay', [BookingController::class, 'pay'])->name('booking.pay');
     Route::post('status/{code}/cancel', [BookingController::class, 'cancel'])->name('booking.cancel');
     Route::post('status/{code}/va', [BookingVaController::class, 'switch'])
         ->middleware('throttle:10,1')
         ->name('booking.va');
     Route::get('receipt/{code}', [BookingController::class, 'receipt'])->name('booking.receipt');
-    Route::get('receipt/{code}/photo', [BookingController::class, 'collate                  ralPhoto'])->name('booking.receipt.photo');
+    Route::get('receipt/{code}/photo', [BookingController::class, 'collateralPhoto'])->name('booking.receipt.photo');
 });
 
 // Riwayat Sewa Customer (Wajib Login & Email Terverifikasi)
@@ -70,6 +93,10 @@ Route::prefix('status-sewa')
             ->middleware('throttle:30,1')
             ->name('show');
     });
+
+Route::get('locations/reverse-geocode', ReverseGeocodingController::class)
+    ->middleware(['auth', 'verified', 'role:customer,vendor_owner', 'throttle:30,1,reverse-geocoding'])
+    ->name('locations.reverse-geocode');
 
 // Pengelolaan Alamat Lengkap Customer (Wajib Login & Email Terverifikasi)
 Route::middleware(['auth', 'verified'])
@@ -96,21 +123,17 @@ Route::get('/toko/{vendor}', [StoreController::class, 'show'])->name('customer.s
 Route::middleware(['auth', 'verified', 'role:customer'])->group(function () {
     Route::get('/paket-camping', [CustomerCampingPackageController::class, 'index'])
         ->name('customer.packages.index');
-    Route::get('/paket-camping/{id}/checkout', [PackageCheckoutController::class, 'index'])
+    Route::get('/paket-camping/{id}/booking', [PackageCheckoutController::class, 'index'])
         ->whereNumber('id')
-        ->name('customer.packages.checkout');
-    Route::post('/paket-camping/{id}/checkout', [PackageCheckoutController::class, 'store'])
+        ->name('customer.packages.booking');
+    Route::post('/paket-camping/{id}/booking', [PackageCheckoutController::class, 'store'])
         ->whereNumber('id')
-        ->name('customer.packages.checkout.store');
+        ->block(120, 5)
+        ->name('customer.packages.booking.store');
     Route::get('/paket-camping/{id}', [CustomerCampingPackageController::class, 'show'])
         ->whereNumber('id')
         ->name('customer.packages.show');
 });
-
-// Prakiraan Cuaca Spot Camping (wajib login & verified)
-Route::view('/cuaca', 'customer.weather.index')
-    ->middleware(['auth', 'verified'])
-    ->name('customer.weather.index');
 
 // Alias Route URL langsung (untuk backward compatibility & kemudahan akses)
 Route::get('checkout', fn () => redirect()->route('checkout.index'));
@@ -135,9 +158,6 @@ Route::post('payments/{order_id}/retry', [PaymentRetryController::class, 'store'
 Route::post('webhook/midtrans', [MidtransWebhookController::class, 'handle'])
     ->name('webhook.midtrans');
 
-// Design System Reference
-Route::view('design-system', 'design-system')->name('design-system');
-
 // Authenticated Routes (Dashboard & Profile)
 Route::get('dashboard', function () {
     $user = auth()->user();
@@ -150,9 +170,13 @@ Route::get('dashboard', function () {
         return redirect()->route('kasir.dashboard');
     }
 
-    return view('dashboard');
+    if ($user?->isSuperAdmin()) {
+        return view('dashboard');
+    }
+
+    return redirect()->route('home');
 })
-    ->middleware(['auth', 'verified', 'role:super_admin,vendor_owner,vendor_admin'])
+    ->middleware(['auth', 'role:super_admin,vendor_owner,vendor_admin'])
     ->name('dashboard');
 
 Route::view('profile', 'profile')
@@ -160,11 +184,11 @@ Route::view('profile', 'profile')
     ->name('profile');
 
 // Rute Super Admin — laporan pendapatan platform (monetisasi).
-Route::middleware(['super_admin', 'verified'])
+Route::middleware(['super_admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
-        Route::view('monitoring', 'admin.monitoring.index')->name('monitoring');
+        Route::redirect('monitoring', '/admin/pendapatan')->name('monitoring');
 
         Route::view('pendapatan', 'admin.revenue.index')->name('pendapatan');
         Route::get('pendapatan/export', [RevenueExportController::class, 'csv'])
@@ -186,6 +210,10 @@ Route::middleware(['auth', 'verified', 'role:vendor_admin', 'vendor.active'])
         Route::view('return', 'kasir.return.index')->name('return');
         Route::get('profile', ProfileKasir::class)->name('profile');
     });
+
+Route::get('/kasir/payments/{payment}/fine-qris-image', [FineQrisImageController::class, 'show'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('kasir.fine-qris-image');
 
 // Rute khusus Owner Vendor
 Route::middleware(['auth', 'verified', 'vendor.owner', 'vendor.active'])
@@ -216,6 +244,17 @@ Route::middleware(['auth', 'verified', 'vendor.owner', 'vendor.active'])
 
         Route::get('cashiers', [CashierController::class, 'index'])
             ->name('cashiers.index');
+
+        Route::get('shipping-settings', [ShippingSettingController::class, 'index'])
+            ->name('shipping.index');
+        Route::post('shipping-settings', [ShippingSettingController::class, 'update'])
+            ->name('shipping.store');
+        Route::put('shipping-settings', [ShippingSettingController::class, 'update'])
+            ->name('shipping.update');
+        Route::post('shipping-settings/location', [ShippingSettingController::class, 'updateLocation'])
+            ->name('shipping.location.store');
+        Route::put('shipping-settings/location', [ShippingSettingController::class, 'updateLocation'])
+            ->name('shipping.location.update');
     });
 
 // Backward compatibility redirect untuk rute lama /vendor/*

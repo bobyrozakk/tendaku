@@ -19,6 +19,11 @@
         </div>
     @endif
 
+    <div class="receipt-row">
+        <span>Total Denda</span>
+        <span>Rp {{ number_format($totalFine ?? 0, 0, ',', '.') }}</span>
+    </div>
+
 <<<<<<< Updated upstream
 =======
     <div class="receipt-row">
@@ -67,7 +72,7 @@
     @if (! empty($paidPayment?->payment_proof_url))
         <div class="receipt-row">
             <span>Bukti Pembayaran</span>
-            <a href="{{ $paidPayment->payment_proof_url }}" target="_blank" rel="noopener noreferrer">Lihat bukti</a>
+            <a href="{{ $paidPayment->payment_proof_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] sm:min-h-0 items-center">Lihat bukti</a>
         </div>
     @endif
 

@@ -16,11 +16,34 @@ return [
 
     'timezone' => env('WEATHER_TIMEZONE', 'Asia/Jakarta'),
 
-    'timeout' => (int) env('WEATHER_TIMEOUT', 10),
+    /*
+    |--------------------------------------------------------------------------
+    | Batas & Default Prakiraan
+    |--------------------------------------------------------------------------
+    |
+    | Open-Meteo menyediakan prakiraan harian maksimal 16 hari ke depan.
+    | `forecast_horizon_days` dipakai panel cuaca Booking untuk menandai
+    | tanggal sewa yang belum bisa diprediksi.
+    |
+    */
+
+    'forecast_horizon_days' => (int) env('WEATHER_FORECAST_HORIZON_DAYS', 16),
+
+    'default_spot' => env('WEATHER_DEFAULT_SPOT', 'gunung_bromo'),
+
+    'timeout' => (int) env('WEATHER_TIMEOUT', 6),
 
     'retry_times' => (int) env('WEATHER_RETRY_TIMES', 2),
 
-    'retry_sleep_ms' => (int) env('WEATHER_RETRY_SLEEP_MS', 300),
+    'retry_sleep_ms' => (int) env('WEATHER_RETRY_SLEEP_MS', 200),
+
+    'user_agent' => env('WEATHER_USER_AGENT', 'Tendaku/1.0 (+https://tendaku.app)'),
+
+    'fallback' => [
+        'enabled' => filter_var(env('WEATHER_FALLBACK_ENABLED', true), FILTER_VALIDATE_BOOL),
+        'endpoint' => env('WEATHER_FALLBACK_URL', 'https://api.met.no/weatherapi/locationforecast/2.0/compact'),
+        'timeout' => (int) env('WEATHER_FALLBACK_TIMEOUT', 6),
+    ],
 
     /*
     |--------------------------------------------------------------------------

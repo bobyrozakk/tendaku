@@ -20,6 +20,12 @@ return [
 
     'resend' => [
         'key' => env('RESEND_API_KEY'),
+        'base_url' => env('RESEND_API_URL', 'https://api.resend.com'),
+    ],
+
+    'brevo' => [
+        'key' => env('BREVO_API_KEY'),
+        'base_url' => env('BREVO_API_URL', 'https://api.brevo.com/v3'),
     ],
 
     'ses' => [
@@ -35,13 +41,13 @@ return [
         ],
     ],
 
-    'google' => [
-        'client_id' => env('GOOGLE_CLIENT_ID'),
-        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
-        'redirect' => env(
-            'GOOGLE_REDIRECT_URI',
-            rtrim((string) env('APP_URL', 'http://localhost'), '/').'/auth/google/callback'
-        ),
+    'supabase' => [
+        'url' => env('SUPABASE_URL'),
+        'anon_key' => env('SUPABASE_ANON_KEY'),
+        'redirect_urls' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('SUPABASE_REDIRECT_URLS', '')),
+        ))),
     ],
 
     'midtrans' => [
@@ -54,14 +60,25 @@ return [
         'is_3ds' => true,
     ],
 
-    'fonnte' => [
-        // Token API Fonnte (WhatsApp API). Ambil dari dashboard Fonnte.
-        // Paket gratis Fonnte: text-only, kuota per device, tanpa batas waktu.
-        'token' => env('FONNTE_TOKEN'),
-        'base_url' => env('FONNTE_BASE_URL', 'https://api.fonnte.com'),
-        'timeout' => (int) env('FONNTE_TIMEOUT', 10),
-        'retry_times' => (int) env('FONNTE_RETRY_TIMES', 2),
-        'retry_sleep_ms' => (int) env('FONNTE_RETRY_SLEEP_MS', 300),
+    'locationiq' => [
+        'api_key' => env('LOCATIONIQ_API_KEY'),
+    ],
+
+    'openrouteservice' => [
+        // API Key OpenRouteService untuk perhitungan jarak pengiriman (Directions API).
+        'api_key' => env('OPENROUTESERVICE_API_KEY', env('ORS_API_KEY')),
+        'key' => env('OPENROUTESERVICE_API_KEY', env('ORS_API_KEY')),
+        'base_url' => env('OPENROUTESERVICE_BASE_URL', 'https://api.openrouteservice.org'),
+        'profile' => env('OPENROUTESERVICE_PROFILE', 'driving-car'),
+        'connect_timeout' => (int) env('OPENROUTESERVICE_CONNECT_TIMEOUT', 2),
+        'timeout' => (int) env('OPENROUTESERVICE_TIMEOUT', 4),
+        'retry_times' => (int) env('OPENROUTESERVICE_RETRY_TIMES', 1),
+        'retry_sleep_ms' => (int) env('OPENROUTESERVICE_RETRY_SLEEP_MS', 150),
+        'cache_ttl_minutes' => (int) env('OPENROUTESERVICE_CACHE_TTL', 60),
+        // Bila ORS gagal/timeout: pakai jarak garis lurus x faktor ini sebagai perkiraan
+        // (hasilnya di-cache singkat). Isi 0 untuk menonaktifkan fallback.
+        'fallback_factor' => (float) env('OPENROUTESERVICE_FALLBACK_FACTOR', 1.3),
+        'fallback_ttl_seconds' => (int) env('OPENROUTESERVICE_FALLBACK_TTL', 300),
     ],
 
 ];

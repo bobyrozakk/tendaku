@@ -2,11 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Models\CustomerAddress;
 use App\Models\ItemCategory;
 use App\Models\ItemUnit;
 use App\Models\MasterItem;
+use App\Models\MasterItemImage;
 use App\Models\User;
 use App\Models\Vendor;
+use App\Models\VendorShippingSetting;
 use Carbon\Carbon;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -56,6 +59,42 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        CustomerAddress::updateOrCreate(
+            ['user_id' => $customer1->id, 'label' => 'Rumah'],
+            [
+                'recipient_name' => $customer1->name,
+                'phone_number' => '081234567800',
+                'full_address' => 'Jl. Candi Panggung Barat No. 18',
+                'province' => 'Jawa Timur',
+                'city' => 'Malang',
+                'district' => 'Lowokwaru',
+                'village' => 'Mojolangu',
+                'postal_code' => '65142',
+                'latitude' => -7.9406,
+                'longitude' => 112.6121,
+                'notes' => 'Rumah pagar hitam dekat pertigaan.',
+                'is_default' => true,
+            ]
+        );
+
+        CustomerAddress::updateOrCreate(
+            ['user_id' => $customer2->id, 'label' => 'Rumah'],
+            [
+                'recipient_name' => $customer2->name,
+                'phone_number' => '089876543210',
+                'full_address' => 'Jl. Agus Salim No. 23',
+                'province' => 'Jawa Timur',
+                'city' => 'Batu',
+                'district' => 'Batu',
+                'village' => 'Sisir',
+                'postal_code' => '65314',
+                'latitude' => -7.8712,
+                'longitude' => 112.5249,
+                'notes' => 'Rumah berada di sisi utara jalan.',
+                'is_default' => true,
+            ]
+        );
+
         // -------------------------------------------------------------
         // 2. VENDOR 1 (Tendaku Central Camp - Malang)
         // -------------------------------------------------------------
@@ -68,8 +107,11 @@ class DatabaseSeeder extends Seeder
                 'email' => 'store@tendaku.com',
                 'address' => 'Jl. Outdoor Adventure No. 45, Lowokwaru',
                 'city' => 'Malang',
+                'latitude' => -7.9562,
+                'longitude' => 112.6143,
                 'logo_url' => 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?auto=format&fit=crop&w=400&q=80',
                 'status' => 'active',
+                'commission_rate' => 0.0500,
                 'approved_at' => now(),
                 'approved_by' => $superAdmin->id,
             ]
@@ -125,8 +167,11 @@ class DatabaseSeeder extends Seeder
                 'email' => 'contact@mountaineer.id',
                 'address' => 'Jl. Panglima Sudirman No. 88',
                 'city' => 'Batu',
+                'latitude' => -7.8726,
+                'longitude' => 112.5234,
                 'logo_url' => 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=400&q=80',
                 'status' => 'active',
+                'commission_rate' => 0.0500,
                 'approved_at' => now(),
                 'approved_by' => $superAdmin->id,
             ]
@@ -145,6 +190,19 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        // Kasir Vendor 2
+        User::updateOrCreate(
+            ['email' => 'kasir2@tendaku.com'],
+            [
+                'name' => 'Kasir Mountaineer',
+                'password' => Hash::make('password'),
+                'role' => 'vendor_admin',
+                'vendor_id' => $vendor2->id,
+                'phone' => '082233445588',
+                'email_verified_at' => now(),
+            ]
+        );
+
         // -------------------------------------------------------------
         // 3b. VENDOR 3 (Bromo Camp Adventure - Status Pending Approval)
         // -------------------------------------------------------------
@@ -157,11 +215,25 @@ class DatabaseSeeder extends Seeder
                 'email' => 'bromo@campadventure.id',
                 'address' => 'Jl. Raya Bromo No. 12, Sukapura',
                 'city' => 'Probolinggo',
+                'latitude' => -7.9220,
+                'longitude' => 112.9580,
                 'status' => 'pending',
+                'commission_rate' => 0.0500,
                 'approved_at' => null,
                 'approved_by' => null,
             ]
         );
+
+        foreach ([
+            $vendor1->id => ['rate_per_km' => 2000, 'weight_threshold_kg' => 10, 'extra_weight_fee_per_kg' => 1000],
+            $vendor2->id => ['rate_per_km' => 2500, 'weight_threshold_kg' => 10, 'extra_weight_fee_per_kg' => 1250],
+            $vendor3->id => ['rate_per_km' => 3000, 'weight_threshold_kg' => 8, 'extra_weight_fee_per_kg' => 1500],
+        ] as $vendorId => $shippingSetting) {
+            VendorShippingSetting::updateOrCreate(
+                ['vendor_id' => $vendorId],
+                $shippingSetting
+            );
+        }
 
         User::updateOrCreate(
             ['email' => 'owner3@tendaku.com'],
@@ -221,6 +293,7 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Tenda kemping kapasitas 4 orang dengan spesifikasi tinggi. Double layer Polyester PU 3000mm tahan cuaca ekstrem.',
                 'daily_rate' => 45000,
                 'late_fee_per_day' => 25000,
+                'weight_kg' => 5.2,
                 'image_url' => 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ],
@@ -231,6 +304,7 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Tenda ultralight kapasitas 2 orang berbahan Silicone Coated 20D Nylon. Bobot sangat ringan hanya 1.8 kg.',
                 'daily_rate' => 60000,
                 'late_fee_per_day' => 30000,
+                'weight_kg' => 2.4,
                 'image_url' => 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ],
@@ -241,6 +315,7 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Kantong tidur hangat dilapisi dacron sintetis 300g/m² dengan toleransi suhu nyaman hingga 5°C.',
                 'daily_rate' => 15000,
                 'late_fee_per_day' => 10000,
+                'weight_kg' => 1.4,
                 'image_url' => 'https://images.unsplash.com/photo-1526772662000-3f88f10405ff?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ],
@@ -251,6 +326,7 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Kompor mawar lipat anti angin dilengkapi pelindung bodi stainless, hemat gas dan cepat mendidihkan air.',
                 'daily_rate' => 12000,
                 'late_fee_per_day' => 8000,
+                'weight_kg' => 0.45,
                 'image_url' => 'https://images.unsplash.com/photo-1517824806704-9040b037703b?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ],
@@ -261,6 +337,7 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Set alat masak lengkap aluminium anodized: 2 panci, 1 wajan lipat, 1 teko air hangat, plus spons cuci.',
                 'daily_rate' => 20000,
                 'late_fee_per_day' => 10000,
+                'weight_kg' => 0.75,
                 'image_url' => 'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ],
@@ -271,6 +348,7 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Tas carrier legendaris dengan sistem suspensi Anti-Gravity 3D mesh. Nyaman memuat perlengkapan hingga 25kg.',
                 'daily_rate' => 50000,
                 'late_fee_per_day' => 25000,
+                'weight_kg' => 2.1,
                 'image_url' => 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ],
@@ -281,7 +359,63 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Lampu gantung fleksibel 300 Lumens dengan port pengisi daya USB dan panel surya darurat. Tahan hingga 12 jam.',
                 'daily_rate' => 10000,
                 'late_fee_per_day' => 5000,
+                'weight_kg' => 0.35,
                 'image_url' => 'https://images.unsplash.com/photo-1508873696983-2df515122519?auto=format&fit=crop&w=1000&q=80',
+                'is_active' => true,
+            ],
+            [
+                'category_slug' => 'tenda-canopy',
+                'name' => 'Flysheet Ultralight 3x4 Meter Waterproof 210T',
+                'slug' => 'flysheet-ultralight-3x4-meter-waterproof-210t',
+                'description' => 'Flysheet serbaguna pelindung teras tenda dan shelter darurat berbahan Polyester 210T ripstop tahan air hujan deras.',
+                'daily_rate' => 15000,
+                'late_fee_per_day' => 8000,
+                'weight_kg' => 0.85,
+                'image_url' => 'https://images.unsplash.com/photo-1478131143081-80f7f84ca84d?auto=format&fit=crop&w=1000&q=80',
+                'is_active' => true,
+            ],
+            [
+                'category_slug' => 'sleeping-gear',
+                'name' => 'Matras Tiup Otomatis Naturehike Inflatable Pad',
+                'slug' => 'matras-tiup-otomatis-naturehike-inflatable-pad',
+                'description' => 'Matras angin otomatis berinsulasi dengan ketebalan 5cm dan bantal built-in, menjaga kehangatan saat tidur di tanah dingin.',
+                'daily_rate' => 25000,
+                'late_fee_per_day' => 12000,
+                'weight_kg' => 0.95,
+                'image_url' => 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1000&q=80',
+                'is_active' => true,
+            ],
+            [
+                'category_slug' => 'lighting-power',
+                'name' => 'Headlamp Petzl Tikka 350 Lumens Outdoor',
+                'slug' => 'headlamp-petzl-tikka-350-lumens-outdoor',
+                'description' => 'Senter kepala ergonomis 350 lumens dengan 3 level kecerahan sinar putih dan mode red-light untuk penglihatan malam hari.',
+                'daily_rate' => 20000,
+                'late_fee_per_day' => 10000,
+                'weight_kg' => 0.2,
+                'image_url' => 'https://images.unsplash.com/photo-1541689592655-f5f52825a3b8?auto=format&fit=crop&w=1000&q=80',
+                'is_active' => true,
+            ],
+            [
+                'category_slug' => 'backpack-carrier',
+                'name' => 'Trekking Pole Duralumin Anti-Shock Naturehike (Sepasang)',
+                'slug' => 'trekking-pole-duralumin-anti-shock-naturehike',
+                'description' => 'Sepasang tongkat pendakian lipat bahan aluminium duralumin 7075 dengan mekanisme pegas peredam kejut anti-shock.',
+                'daily_rate' => 18000,
+                'late_fee_per_day' => 9000,
+                'weight_kg' => 0.6,
+                'image_url' => 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=1000&q=80',
+                'is_active' => true,
+            ],
+            [
+                'category_slug' => 'cooking-equipment',
+                'name' => 'Grill Lipat BBQ Portable Camping Stainless Steel',
+                'slug' => 'grill-lipat-bbq-portable-camping-stainless-steel',
+                'description' => 'Panggangan barbeque lipat portabel berbahan food-grade stainless steel anti karat, ringkas dan mudah dibawa ke tempat camping.',
+                'daily_rate' => 22000,
+                'late_fee_per_day' => 11000,
+                'weight_kg' => 1.8,
+                'image_url' => 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ],
         ];
@@ -302,11 +436,13 @@ class DatabaseSeeder extends Seeder
                     'daily_rate' => $itemData['daily_rate'],
                     'deposit_amount' => 0,
                     'late_fee_per_day' => $itemData['late_fee_per_day'],
+                    'weight_kg' => $itemData['weight_kg'],
                     'image_url' => $itemData['image_url'],
                     'is_active' => true,
                 ]
             );
 
+            $this->seedPrimaryImage($item);
             $v1CreatedItems[] = $item;
         }
 
@@ -321,10 +457,12 @@ class DatabaseSeeder extends Seeder
                 'daily_rate' => 55000,
                 'deposit_amount' => 0,
                 'late_fee_per_day' => 25000,
+                'weight_kg' => 4.8,
                 'image_url' => 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1000&q=80',
                 'is_active' => true,
             ]
         );
+        $this->seedPrimaryImage($v2Item);
 
         // -------------------------------------------------------------
         // 6. UNIT FISIK SERIALIZED DENGAN VARIASI STATUS & KONDISI
@@ -390,5 +528,21 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+    }
+
+    private function seedPrimaryImage(MasterItem $item): void
+    {
+        $imagePath = Str::contains($item->image_url, '/storage/')
+            ? Str::after($item->image_url, '/storage/')
+            : $item->image_url;
+
+        MasterItemImage::updateOrCreate(
+            ['master_item_id' => $item->id, 'image_path' => $imagePath],
+            [
+                'image_url' => $item->image_url,
+                'is_primary' => true,
+                'sort_order' => 1,
+            ]
+        );
     }
 }

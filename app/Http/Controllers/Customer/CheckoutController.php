@@ -3,25 +3,26 @@
 namespace App\Http\Controllers\Customer;
 
 use App\Exceptions\InsufficientStockException;
+use App\Exceptions\ShippingPreviewException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\StoreCheckoutRequest;
 use App\Models\MasterItem;
 use App\Models\Rental;
-use App\Models\User;
 use App\Services\Booking\CartService;
 use App\Services\Booking\CheckoutService;
+use App\Services\Booking\CheckoutShippingService;
 use App\Services\Booking\CheckoutSummaryBuilder;
 use App\Services\Booking\RentalAccessGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class CheckoutController extends Controller
 {
-    private const CART_SESSION_KEY = 'booking_cart';
-
     public function __construct(
         private readonly CheckoutSummaryBuilder $summary,
         private readonly RentalAccessGuard $accessGuard,
@@ -33,12 +34,29 @@ class CheckoutController extends Controller
      */
     public function index(Request $request): View|RedirectResponse
     {
+        $cartService = app(CartService::class);
+        $isDirectCheckout = $request->boolean('direct')
+            && $cartService->getDirect() !== null;
+
+        // Checkout biasa tidak boleh memakai sisa pilihan "Sewa Sekarang".
+        if (! $isDirectCheckout) {
+            $cartService->clearDirect();
+        }
+
+        if ($request->hasAny(['pickup_date', 'return_date'])) {
+            try {
+                $cartService->validateRentalDates($request->only(['pickup_date', 'return_date']));
+            } catch (ValidationException $exception) {
+                return redirect()->route('customer.cart.index')->withErrors($exception->errors())
+                    ->with('warning', 'Periksa dan perbarui jadwal sewa sebelum melanjutkan checkout.');
+            }
+        }
         // Mendukung parameter langsung produk/alat jika diarahkan langsung dari profil toko atau katalog
-        if ($request->filled('item_id') || $request->filled('product_id')) {
+        if (! $isDirectCheckout && ($request->filled('item_id') || $request->filled('product_id'))) {
             $itemId = (int) ($request->query('item_id') ?: $request->query('product_id'));
             $masterItem = MasterItem::with('vendor', 'category')->find($itemId);
             if ($masterItem) {
-                app(CartService::class)->addItem([
+                $cartService->addItem([
                     'master_item_id' => $masterItem->id,
                     'product_id' => $masterItem->id,
                     'product_name' => $masterItem->name,
@@ -46,8 +64,7 @@ class CheckoutController extends Controller
                     'daily_rate' => (int) $masterItem->daily_rate,
                     'quantity' => max(1, (int) $request->query('qty', 1)),
                     'qty' => max(1, (int) $request->query('qty', 1)),
-                    'pickup_date' => $request->query('pickup_date') ?: now()->addDay()->toDateString(),
-                    'return_date' => $request->query('return_date') ?: now()->addDays(2)->toDateString(),
+                    ...$request->only(['pickup_date', 'return_date']),
                     'vendor_id' => $masterItem->vendor_id,
                     'vendor_name' => $masterItem->vendor?->name ?? 'Vendor',
                     'category_name' => $masterItem->category?->name,
@@ -55,7 +72,9 @@ class CheckoutController extends Controller
             }
         }
 
-        $cart = $this->cart();
+        $cart = $isDirectCheckout
+            ? $cartService->getDirect()
+            : $this->cart();
 
         if ($cart === null) {
             return redirect()
@@ -66,6 +85,37 @@ class CheckoutController extends Controller
                 );
         }
 
+        if ($request->has(['pickup_date', 'return_date'])) {
+            $dates = $request->only(['pickup_date', 'return_date']);
+
+            if ($isDirectCheckout) {
+                $cartService->updateCheckoutDates($dates, Auth::user());
+                $cart = $cartService->getDirect();
+            } else {
+                $cartService->updateDates($dates, Auth::user());
+                $cart = $this->cart();
+            }
+        }
+
+        if ($cart === null) {
+            return redirect()
+                ->route('customer.catalog.index')
+                ->with(
+                    'warning',
+                    'Silakan pilih alat camping yang ingin disewa terlebih dahulu.'
+                );
+        }
+
+        try {
+            $cartService->validateRentalDates([
+                'pickup_date' => $cart['pickup_date'] ?? null,
+                'return_date' => $cart['return_date'] ?? null,
+            ]);
+        } catch (ValidationException $exception) {
+            return redirect()->route('customer.cart.index')->withErrors($exception->errors())
+                ->with('warning', 'Jadwal sewa di keranjang tidak valid atau sudah lewat. Silakan perbarui tanggal sewa.');
+        }
+
         $booking = $this->summary->build(
             $cart,
             Auth::user(),
@@ -74,8 +124,16 @@ class CheckoutController extends Controller
 
         $isLoggedIn = Auth::check();
         $user = Auth::user();
-        $addresses = $user ? $user->addresses()->orderByDesc('is_default')->latest('id')->get() : collect();
-        $defaultAddress = $user ? $user->defaultAddress() : null;
+        // Gagal membaca alamat (mis. tabel/kolom belum termigrasi) tidak boleh menjatuhkan
+        // seluruh halaman checkout dengan HTTP 500; penyebab asli tetap dicatat di log.
+        try {
+            $addresses = $user ? $user->addresses()->orderByDesc('is_default')->latest('id')->get() : collect();
+            $defaultAddress = $user ? $user->defaultAddress() : null;
+        } catch (\Throwable $exception) {
+            report($exception);
+            $addresses = collect();
+            $defaultAddress = null;
+        }
 
         return view(
             'customer.booking.create',
@@ -84,14 +142,17 @@ class CheckoutController extends Controller
     }
 
     /**
-     * Membuat rental dan pembayaran Midtrans Snap (via CheckoutService).
+     * Membuat rental; payment dibuat setelah pelanggan memilih bank/QRIS.
      * Nilai transaksi harus dihitung dan divalidasi di server.
      */
     public function store(
         StoreCheckoutRequest $request,
         CheckoutService $checkout,
+        CheckoutShippingService $shipping,
     ): JsonResponse|RedirectResponse {
-        $cart = $this->cart();
+        $cartService = app(CartService::class);
+        $directCheckout = $cartService->getDirect() !== null;
+        $cart = $cartService->checkoutCart(Auth::user());
 
         if ($cart === null) {
             return $this->failure(
@@ -125,7 +186,9 @@ class CheckoutController extends Controller
                 );
         }
 
-        if ($request->user() === null) {
+        $user = $request->user();
+
+        if ($user === null) {
             $request->validate([
                 'guest_name' => ['required', 'string', 'max:100'],
                 'guest_phone' => ['required', 'string', 'max:20'],
@@ -135,9 +198,49 @@ class CheckoutController extends Controller
                 'guest_phone.required' => 'Nomor telepon wajib diisi untuk pemesanan tanpa akun.',
                 'guest_id_number.required' => 'Nomor KTP wajib diisi untuk pemesanan tanpa akun.',
             ]);
+        } else {
+            $missingIdentityRules = [];
+
+            if (blank($user->phone)) {
+                $missingIdentityRules['phone'] = ['required'];
+            }
+
+            if (blank($user->nik)) {
+                $missingIdentityRules['nik'] = ['required'];
+            }
+
+            if ($missingIdentityRules !== []) {
+                $request->validate($missingIdentityRules, [
+                    'phone.required' => 'Nomor ponsel wajib diisi.',
+                    'nik.required' => 'NIK wajib diisi.',
+                ]);
+            }
         }
 
         try {
+            $shippingInput = ['checkout_type' => 'regular', 'pickup_method' => $pickupMethod];
+            foreach (['customer_address_id', 'items', 'pickup_date', 'return_date', 'pickup_time'] as $field) {
+                if ($request->validated($field) !== null) {
+                    $shippingInput[$field] = $request->validated($field);
+                }
+            }
+            $preview = $shipping->preview($shippingInput, $request->user());
+            $expectedContext = $request->validated('expected_shipping_context');
+            if (($pickupMethod === 'delivery' && (
+                $request->validated('expected_delivery_fee') === null
+                || (int) $request->validated('expected_delivery_fee') !== $preview['delivery_fee']
+                || $expectedContext === null
+            )) || ($expectedContext !== null && ! hash_equals($preview['shipping_context'], $expectedContext))) {
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'success' => false, 'status' => 'shipping_changed',
+                        'message' => 'Ongkir atau rincian pesanan berubah. Periksa total terbaru dan setujui sebelum melanjutkan.',
+                        'shipping' => $preview,
+                    ], 409);
+                }
+
+                return back()->with('warning', 'Rincian pesanan berubah. Muat ulang checkout dan periksa total terbaru.');
+            }
             $firstCartItem = $cart['items'][0] ?? $cart;
 
             $masterItemId = (int) (
@@ -150,38 +253,47 @@ class CheckoutController extends Controller
             $bookingData = $this->bookingData(
                 $request,
                 $cart,
-                $masterItem
+                $masterItem,
+                $preview,
             );
 
-            // Rental + payment + token Snap lewat satu pintu.
-            // Jika Midtrans gagal, rental dibatalkan dan stok langsung bebas.
+            $paymentOption = $request->validated('payment_option') ?: 'full';
             $result = $checkout->checkout(
                 $bookingData,
-                $request->validated('payment_option') ?: 'full',
-                $this->paymentChannel($request->validated('payment_channel')),
-                true,
+                $paymentOption,
+                null,
+                false,
                 $request->input('booking_code'),
+                true,
             );
 
             $rental = $result['rental'];
-            $payment = $result['payment'];
-            $snapToken = $result['snap_token'];
+            $guestAccessToken = null;
 
             // Pertahankan akses status booking untuk guest.
             if ($request->user() === null) {
+                $guestAccessToken = Str::random(64);
+                $rental->guest_access_token_hash = hash('sha256', $guestAccessToken);
+                $rental->save();
                 $this->accessGuard->grantGuest($rental);
             }
 
-            // Keranjang dibersihkan setelah checkout berhasil diproses
-            app(CartService::class)->clear(Auth::user());
+            // Pilihan "Sewa Sekarang" dibersihkan tanpa menghapus keranjang biasa.
+            if ($directCheckout) {
+                $cartService->clearDirect();
+            } else {
+                $cartService->clear(Auth::user());
+            }
 
             if ($request->expectsJson()) {
                 return response()->json([
-                    'snap_token' => $snapToken,
+                    'snap_token' => null,
                     'booking_code' => $rental->booking_code,
-                    'redirect_url' => $this->statusUrl($request, $rental),
-                    'payment_type' => $payment->payment_type,
-                    'payment_amount' => (int) $payment->amount,
+                    'redirect_url' => $this->statusUrl($rental, $guestAccessToken),
+                    'payment_type' => $paymentOption,
+                    'payment_amount' => $paymentOption === 'dp'
+                        ? (int) $rental->dp_amount
+                        : (int) $rental->grand_total,
                 ]);
             }
 
@@ -194,8 +306,10 @@ class CheckoutController extends Controller
                 ? "Booking #{$rental->booking_code} ({$methodLabel}) berhasil dibuat. Tunjukkan kode booking saat pengambilan; pembayaran diselesaikan di outlet vendor."
                 : "Booking #{$rental->booking_code} ({$methodLabel}) berhasil dibuat. Selesaikan pembayaran sebelum batas waktu.";
 
-            return redirect()->route('booking.status', $rental->booking_code)
+            return redirect()->to($this->statusUrl($rental, $guestAccessToken))
                 ->with('success', $successMessage);
+        } catch (ShippingPreviewException $e) {
+            return $this->failure($request, $e->getMessage(), $e->httpStatus);
         } catch (InsufficientStockException $e) {
             return $this->failure(
                 $request,
@@ -221,6 +335,7 @@ class CheckoutController extends Controller
         StoreCheckoutRequest $request,
         array $cart,
         MasterItem $masterItem,
+        array $shipping,
     ): array {
         $user = $request->user();
         $pickupMethod = $request->validated('pickup_method');
@@ -231,36 +346,10 @@ class CheckoutController extends Controller
         $pickupTime = $request->validated('pickup_time')
             ?: ($masterItem->vendor->pickup_time ?: config('booking.default_pickup_time'));
 
-        $rawItems = ! empty($cart['items']) && is_array($cart['items'])
-            ? array_values($cart['items'])
-            : [
-                [
-                    'master_item_id' => $masterItem->id,
-                    'qty' => $this->summary->quantityOf($cart),
-                ],
-            ];
-
-        $requestedQty = [];
-        foreach ((array) $request->input('items', []) as $requested) {
-            $requestedId = (int) ($requested['id'] ?? 0);
-
-            if ($requestedId > 0 && isset($requested['qty'])) {
-                $requestedQty[$requestedId] = max(1, (int) $requested['qty']);
-            }
-        }
-
-        $itemsList = array_map(function ($it) use ($requestedQty) {
-            $itemId = (int) ($it['master_item_id'] ?? 0);
-
-            $qty = $requestedQty[$itemId]
-                ?? max(1, (int) ($it['qty'] ?? $it['quantity'] ?? 1));
-
-            return [
-                'master_item_id' => $itemId,
-                'quantity' => $qty,
-                'qty' => $qty,
-            ];
-        }, $rawItems);
+        $itemsList = array_map(fn (array $item): array => [
+            'master_item_id' => $item['id'],
+            'quantity' => $item['qty'],
+        ], $shipping['items']);
 
         $data = [
             'vendor_id' => $masterItem->vendor_id,
@@ -270,11 +359,7 @@ class CheckoutController extends Controller
             'return_time' => $pickupTime,
             'expires_in_minutes' => (int) config('booking.payment_expiry_minutes'),
             'pickup_method' => $pickupMethod,
-            'delivery_fee' => $this->summary->deliveryFee(
-                $masterItem->vendor,
-                $pickupMethod,
-                $user !== null
-            ),
+            'delivery_fee' => $shipping['delivery_fee'],
             'notes' => $request->validated('notes'),
             'items' => $itemsList,
         ];
@@ -307,91 +392,25 @@ class CheckoutController extends Controller
         if (
             $pickupMethod === CheckoutSummaryBuilder::PICKUP_DELIVERY
         ) {
-            $selectedAddress = null;
-            $customerAddressId = $request->validated('customer_address_id');
-
-            if ($customerAddressId) {
-                // Pastikan alamat milik customer yang login (tidak dapat dimanipulasi)
-                $selectedAddress = $user->addresses()->where('id', $customerAddressId)->first();
-            }
-
-            if (! $selectedAddress) {
-                $selectedAddress = $user->defaultAddress();
-            }
-
-            if ($selectedAddress) {
-                $data['customer_address_id'] = $selectedAddress->id;
-                $data['delivery_address'] = $selectedAddress->toDeliverySnapshot();
-            } else {
-                $data['delivery_address'] =
-                    $request->validated('delivery_address')
-                    ?: ($user->address ?? '');
-            }
+            $data['customer_address_id'] = $shipping['customer_address_id'];
+            $data['delivery_address'] = $shipping['delivery_address'];
         }
 
         return $data;
     }
 
     /**
-     * Kanal pembayaran yang didukung halaman checkout.
+     * URL halaman status booking dengan token akses guest yang bisa dibagikan.
      */
-    protected function paymentChannel(?string $channel): string
+    private function statusUrl(Rental $rental, ?string $guestAccessToken): string
     {
-        return in_array($channel, $this->vaChannelIds(), true)
-            ? $channel
-            : 'bca_va';
-    }
+        $parameters = ['code' => $rental->booking_code];
 
-    /**
-     * @return array<int, string>
-     */
-    private function vaChannelIds(): array
-    {
-        return array_map(
-            fn (string $bank) => $bank.'_va',
-            array_keys(config('payment.va_banks', []))
-        );
-    }
-
-    /**
-     * Metode pembayaran untuk ditampilkan di halaman checkout.
-     *
-     * @return array<int, array<string, string>>
-     */
-    protected function paymentMethods(): array
-    {
-        return collect(config('payment.va_banks', []))
-            ->map(fn (string $label, string $bank) => [
-                'id' => $bank.'_va',
-                'name' => $label.' Virtual Account',
-                'desc' => 'Konfirmasi pembayaran otomatis 24 jam',
-                'badge' => 'Otomatis',
-            ])
-            ->values()
-            ->all();
-    }
-
-    /**
-     * URL halaman status booking.
-     * Guest membawa nomor telepon sebagai bukti akses sesuai
-     * mekanisme status yang sudah digunakan aplikasi.
-     */
-    private function statusUrl(Request $request, Rental $rental): string
-    {
-        $url = route(
-            'booking.status',
-            $rental->booking_code,
-            false
-        );
-
-        if (
-            $request->user() === null
-            && ! empty($rental->guest_phone)
-        ) {
-            $url .= '?phone='.urlencode($rental->guest_phone);
+        if ($guestAccessToken !== null) {
+            $parameters['token'] = $guestAccessToken;
         }
 
-        return $url;
+        return route('booking.status', $parameters, false);
     }
 
     /**

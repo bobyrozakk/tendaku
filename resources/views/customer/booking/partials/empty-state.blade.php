@@ -11,8 +11,7 @@
     </div>
 
     @if ($status !== '')
-        <h2 class="font-heading text-lg font-bold
-                   text-darkbrown-900">
+        <h2 class="font-display font-normal text-xl text-darkbrown-900">
             Belum Ada Transaksi di Status Ini
         </h2>
 
@@ -24,7 +23,7 @@
         </p>
 
         <a href="{{ route('customer.booking.index') }}"
-           class="mt-6 inline-flex items-center justify-center
+           class="mt-6 inline-flex min-h-[44px] sm:min-h-0 items-center justify-center
                   gap-2 rounded-xl border border-wheat-300
                   bg-white px-5 py-2.5 text-sm font-bold
                   text-darkbrown-800 transition hover:bg-wheat-100">
@@ -34,8 +33,7 @@
             Lihat Semua Transaksi
         </a>
     @else
-        <h2 class="font-heading text-lg font-bold
-                   text-darkbrown-900">
+        <h2 class="font-display font-normal text-xl text-darkbrown-900">
             Petualanganmu Dimulai di Sini
         </h2>
 
@@ -47,7 +45,7 @@
         </p>
 
         <a href="{{ route('customer.catalog.index') }}"
-           class="btn-tendaku-primary mt-6 inline-flex
+           class="btn-tendaku-primary mt-6 inline-flex min-h-[44px] sm:min-h-0
                   items-center justify-center gap-2
                   rounded-xl px-6 py-2.5 text-sm font-bold">
             <i data-lucide="compass"

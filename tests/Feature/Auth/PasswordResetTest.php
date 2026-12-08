@@ -96,4 +96,34 @@ class PasswordResetTest extends TestCase
             return true;
         });
     }
+
+    public function test_reset_password_link_normalizes_uppercase_and_whitespace_email(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create(['email' => 'customer.tendaku@gmail.com']);
+
+        Volt::test('pages.auth.forgot-password')
+            ->set('email', '  CUSTOMER.TENDAKU@GMAIL.COM  ')
+            ->call('sendPasswordResetLink')
+            ->assertHasNoErrors();
+
+        Notification::assertSentTo($user, ResetPassword::class);
+    }
+
+    public function test_forgot_password_shows_validation_error_instead_of_500_when_mail_transport_fails(): void
+    {
+        config([
+            'mail.default' => 'brevo',
+            'services.brevo.key' => '',
+        ]);
+
+        $user = User::factory()->create(['email' => 'gagal@gmail.com']);
+
+        Volt::test('pages.auth.forgot-password')
+            ->set('email', $user->email)
+            ->call('sendPasswordResetLink')
+            ->assertOk()
+            ->assertHasErrors(['email']);
+    }
 }

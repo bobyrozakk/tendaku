@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Casts\SafeEncrypted;
+use App\Notifications\VerifyEmailQueued;
 use App\Traits\HasRoles;
 use Illuminate\Auth\MustVerifyEmail as MustVerifyEmailTrait;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -28,6 +30,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'role',
         'is_active',
         'cart',
+        'avatar_url',
     ];
 
     protected $hidden = [
@@ -40,11 +43,19 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return [
             'email_verified_at' => 'datetime',
-            'nik' => 'encrypted',
+            'nik' => SafeEncrypted::class,
             'password' => 'hashed',
             'is_active' => 'boolean',
             'cart' => 'array',
         ];
+    }
+
+    /**
+     * Kirim notifikasi verifikasi email via queue agar tidak memblokir HTTP response.
+     */
+    public function sendEmailVerificationNotification(): void
+    {
+        $this->notify(new VerifyEmailQueued);
     }
 
     public function isActive(): bool
@@ -81,5 +92,25 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->addresses()->where('is_default', true)->first()
             ?? $this->addresses()->latest('id')->first();
+    }
+
+    /**
+     * Get initials from user's name (e.g. "John Doe" -> "JD", "Admin" -> "A")
+     */
+    public function getInitialsAttribute(): string
+    {
+        $words = preg_split('/\s+/', trim((string) $this->name)) ?: [];
+        $initials = '';
+
+        foreach ($words as $word) {
+            if ($word !== '') {
+                $initials .= mb_substr($word, 0, 1);
+            }
+            if (mb_strlen($initials) >= 2) {
+                break;
+            }
+        }
+
+        return mb_strtoupper($initials ?: 'U');
     }
 }

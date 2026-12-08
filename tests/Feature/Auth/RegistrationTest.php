@@ -3,8 +3,10 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\VerifyEmail;
+use App\Notifications\VerifyEmailQueued;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Transport\ArrayTransport;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Volt\Volt;
 use Tests\TestCase;
@@ -43,7 +45,7 @@ class RegistrationTest extends TestCase
         $user = User::where('email', 'test@gmail.com')->firstOrFail();
 
         $this->assertFalse($user->hasVerifiedEmail());
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, VerifyEmailQueued::class);
         $this->assertSame('customer', $user->role);
         $this->assertSame('081234567890', $user->phone);
         $this->assertSame('1234567890123456', $user->nik);
@@ -197,6 +199,59 @@ class RegistrationTest extends TestCase
         $this->assertSame('pending', $vendor->status);
         $this->assertSame('Bandung', $vendor->city);
 
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, VerifyEmailQueued::class);
+    }
+
+    public function test_queued_verification_emails_are_sent_for_customer_and_vendor_when_queue_worker_runs(): void
+    {
+        config(['queue.default' => 'database']);
+
+        /** @var ArrayTransport $transport */
+        $transport = Mail::mailer('array')->getSymfonyTransport();
+        $transport->flush();
+
+        Volt::test('pages.auth.register')
+            ->set('form.name', 'Queued Customer')
+            ->set('form.email', 'queuedcustomer@gmail.com')
+            ->set('form.phone', '081234567891')
+            ->set('form.nik', '3201234567890002')
+            ->set('form.password', 'password')
+            ->set('form.password_confirmation', 'password')
+            ->call('register')
+            ->assertRedirect(route('verification.notice', absolute: false));
+
+        $this->assertDatabaseCount('jobs', 1);
+
+        $this->artisan('queue:work', ['--once' => true])->assertSuccessful();
+
+        $this->assertDatabaseCount('jobs', 0);
+
+        Volt::test('pages.auth.register')
+            ->call('setAccountType', 'vendor')
+            ->set('form.store_name', 'Tendaku Queue Rental')
+            ->set('form.city', 'Malang')
+            ->set('form.store_address', 'Jl. Soekarno Hatta No. 10')
+            ->set('form.name', 'Queued Vendor')
+            ->set('form.email', 'queuedvendor@gmail.com')
+            ->set('form.phone', '081234567892')
+            ->set('form.nik', '3201234567890003')
+            ->set('form.password', 'password')
+            ->set('form.password_confirmation', 'password')
+            ->call('register')
+            ->assertRedirect(route('verification.notice', absolute: false));
+
+        $this->assertDatabaseCount('jobs', 1);
+
+        $this->artisan('queue:work', ['--once' => true])->assertSuccessful();
+
+        $this->assertDatabaseCount('jobs', 0);
+
+        $recipients = $transport->messages()
+            ->map(fn ($sentMessage) => $sentMessage->getEnvelope()->getRecipients()[0]->getAddress())
+            ->all();
+
+        $this->assertSame(['queuedcustomer@gmail.com', 'queuedvendor@gmail.com'], $recipients);
+        $this->assertStringContainsString('/verify-email/', $transport->messages()->first()->toString());
+        $this->assertStringContainsString('/verify-email/', $transport->messages()->last()->toString());
     }
 }

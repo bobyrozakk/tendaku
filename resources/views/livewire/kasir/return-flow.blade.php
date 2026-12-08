@@ -12,23 +12,21 @@
     @endif
 
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        {{-- Pill Navigation --}}
-        <div class="inline-flex p-1.5 bg-white/80 backdrop-blur-md rounded-2xl border border-wheat-300/80 shadow-sm">
+        {{-- Pill Navigation (Taste-skill Modern Kasir Segmented Control) --}}
+        <div class="inline-flex p-1 bg-wheat-200/60 rounded-xl border border-wheat-300/70 shrink-0">
             <button wire:click="$set('activeTab', 'return')"
-                class="flex items-center gap-2.5 py-2 px-5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer {{ $activeTab === 'return' ? 'text-white shadow-md' : 'text-darkbrown-600 hover:text-darkbrown-900 hover:bg-wheat-100/70 font-semibold' }}"
-                style="{{ $activeTab === 'return' ? 'background: linear-gradient(135deg, #4e6506 0%, #5c7608 60%, #6c8b08 100%); box-shadow: 0 4px 14px rgba(78,101,6,0.3);' : '' }}">
-                <i data-lucide="clipboard-check" class="w-4 h-4 {{ $activeTab === 'return' ? 'text-white' : 'text-darkbrown-400' }}"></i>
-                <span>Inspeksi & Retur</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $activeTab === 'return' ? 'bg-white/20 text-white' : 'bg-wheat-200 text-darkbrown-800' }}">
+                class="flex items-center gap-2.5 py-2 px-5 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-[0.97] {{ $activeTab === 'return' ? 'bg-white text-darkbrown-900 shadow-sm border border-wheat-200' : 'text-darkbrown-600 hover:text-darkbrown-900 hover:bg-white/40' }}">
+                <i data-lucide="clipboard-check" class="w-4 h-4 {{ $activeTab === 'return' ? 'text-avocado-700' : 'text-darkbrown-400' }}"></i>
+                <span>Inspeksi & retur</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-admin-number font-black {{ $activeTab === 'return' ? 'bg-avocado-100 text-avocado-900' : 'bg-wheat-300/70 text-darkbrown-700' }}">
                     {{ $activeRentalsList->count() }}
                 </span>
             </button>
 
             <button wire:click="$set('activeTab', 'history')"
-                class="flex items-center gap-2.5 py-2 px-5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer {{ $activeTab === 'history' ? 'text-white shadow-md' : 'text-darkbrown-600 hover:text-darkbrown-900 hover:bg-wheat-100/70 font-semibold' }}"
-                style="{{ $activeTab === 'history' ? 'background: linear-gradient(135deg, #2b2202 0%, #3d3000 60%, #4a3c00 100%); box-shadow: 0 4px 14px rgba(43,34,2,0.3);' : '' }}">
-                <i data-lucide="history" class="w-4 h-4 {{ $activeTab === 'history' ? 'text-white' : 'text-darkbrown-400' }}"></i>
-                <span>Riwayat Transaksi</span>
+                class="flex items-center gap-2.5 py-2 px-5 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-[0.97] {{ $activeTab === 'history' ? 'bg-white text-darkbrown-900 shadow-sm border border-wheat-200' : 'text-darkbrown-600 hover:text-darkbrown-900 hover:bg-white/40' }}">
+                <i data-lucide="history" class="w-4 h-4 {{ $activeTab === 'history' ? 'text-darkbrown-900' : 'text-darkbrown-400' }}"></i>
+                <span>Riwayat transaksi</span>
             </button>
         </div>
 
@@ -77,21 +75,22 @@
                         @php
                             $isSelected = $this->activeOrder && $this->activeOrder->id === $rental->id;
                             $custName = $rental->customer?->name ?? $rental->guest_name;
+                            $isExpiredUnpickedRental = $rental->status === 'confirmed' && \Carbon\Carbon::today()->gt($rental->return_date);
                             $isLate = \Carbon\Carbon::today()->gt($rental->return_date);
                         @endphp
                         <div wire:click="selectRental({{ $rental->id }})"
-                             class="group relative overflow-hidden bg-white rounded-2xl border p-4 cursor-pointer transition-all duration-200 {{ $isSelected ? 'border-avocado-500 shadow-md ring-2 ring-avocado-500/20' : 'border-wheat-200/90 hover:border-wheat-300 hover:shadow-sm hover:translate-x-0.5' }}">
+                             class="group relative overflow-hidden bg-white rounded-2xl border p-4 cursor-pointer transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.995] {{ $isSelected ? 'border-avocado-500 shadow-sm ring-2 ring-avocado-500/20' : 'border-wheat-200/90 hover:border-wheat-300 hover:shadow-tendaku-sm' }}">
 
-                            <div class="absolute left-0 top-0 bottom-0 w-1.5 transition-colors duration-200 {{ $isSelected ? 'bg-avocado-600' : ($isLate ? 'bg-red-500' : 'bg-wheat-300 group-hover:bg-avocado-400') }}"></div>
+                            <div class="absolute left-0 top-0 bottom-0 w-1.5 transition-colors duration-150 {{ $isSelected ? 'bg-avocado-600' : ($isExpiredUnpickedRental ? 'bg-rose-500' : ($isLate ? 'bg-red-500' : 'bg-wheat-300 group-hover:bg-avocado-500')) }}"></div>
 
                             <div class="pl-2 space-y-3">
                                 <div class="flex items-start justify-between gap-2">
-                                    <div class="flex items-center gap-2">
-                                        <div class="w-8 h-8 rounded-full flex items-center justify-center font-black text-xs {{ $isSelected ? 'bg-avocado-600 text-white' : 'bg-wheat-100 text-darkbrown-700' }}">
+                                    <div class="flex items-center gap-2.5">
+                                        <div class="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-xs {{ $isSelected ? 'bg-avocado-600 text-white' : 'bg-wheat-100 text-darkbrown-800' }} shadow-xs transition-colors">
                                             {{ strtoupper(substr($custName, 0, 1)) }}
                                         </div>
                                         <div>
-                                            <h4 class="font-extrabold text-sm text-darkbrown-900 leading-tight group-hover:text-avocado-700 transition-colors">
+                                            <h4 class="font-extrabold text-sm text-darkbrown-900 leading-tight group-hover:text-avocado-800 transition-colors">
                                                 {{ $custName }}
                                             </h4>
                                             <span class="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-darkbrown-500">
@@ -100,7 +99,12 @@
                                         </div>
                                     </div>
 
-                                    @if($rental->ktp_collateral_status === 'held')
+                                    @if($isExpiredUnpickedRental)
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300 shrink-0">
+                                            <i data-lucide="clock" class="w-3 h-3 text-rose-600"></i>
+                                            Kedaluwarsa
+                                        </span>
+                                    @elseif($rental->ktp_collateral_status === 'held')
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200 shrink-0">
                                             <i data-lucide="id-card" class="w-3 h-3 text-amber-700"></i>
                                             KTP Ditahan
@@ -111,29 +115,34 @@
                                 <div class="flex items-center justify-between text-xs pt-1 border-t border-wheat-100">
                                     <div class="flex items-center gap-1.5 text-darkbrown-600 text-[11px]">
                                         <i data-lucide="calendar" class="w-3.5 h-3.5 text-darkbrown-400"></i>
-                                        <span>Jatuh Tempo: <strong class="text-darkbrown-800">{{ $rental->return_date->format('d M Y') }}</strong></span>
+                                        <span>Jatuh tempo: <strong class="text-darkbrown-900 font-mono">{{ $rental->return_date->format('d M Y') }}</strong></span>
                                     </div>
-                                    <span class="text-[11px] font-bold text-darkbrown-500 bg-wheat-100 px-2 py-0.5 rounded-md">
+                                    <span class="text-[11px] font-bold text-darkbrown-700 font-admin-number bg-wheat-100 px-2 py-0.5 rounded-md tabular-nums">
                                         {{ $rental->details->count() }} Item
                                     </span>
                                 </div>
 
                                 <div class="flex items-center justify-between pt-1">
-                                    @if($isLate)
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                                    @if($isExpiredUnpickedRental)
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                            Tidak pernah diambil
+                                        </span>
+                                    @elseif($isLate)
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
                                             <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
-                                            Terlambat Kembalikan
+                                            Terlambat
                                         </span>
                                     @else
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-bold bg-avocado-50 text-avocado-700 border border-avocado-200">
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-avocado-50 text-avocado-700 border border-avocado-200">
                                             <span class="w-1.5 h-1.5 rounded-full bg-avocado-500"></span>
-                                            Tepat Waktu
+                                            Tepat waktu
                                         </span>
                                     @endif
 
                                     <span class="text-xs font-bold flex items-center gap-1 {{ $isSelected ? 'text-avocado-700' : 'text-darkbrown-400 group-hover:text-darkbrown-700' }}">
                                         <span>Inspeksi</span>
-                                        <i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"></i>
+                                        <i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5"></i>
                                     </span>
                                 </div>
                             </div>
@@ -172,7 +181,25 @@
                                 </div>
 
                                 <div class="flex items-center gap-2">
-                                    @if($this->activeOrder->ktp_collateral_status === 'held')
+                                    @if($this->isExpiredUnpicked)
+                                        <div class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-900 border border-rose-200 shadow-sm">
+                                            <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-600"></i>
+                                            <div>
+                                                <div class="text-[10px] uppercase font-black text-rose-700 leading-none">Status Pesanan</div>
+                                                <div class="leading-tight font-extrabold">Kedaluwarsa (Tidak Diambil)</div>
+                                            </div>
+                                        </div>
+                                    @elseif($this->isLate)
+                                        <div class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-red-600 text-white shadow-md"
+                                             style="box-shadow: 0 4px 14px rgba(220,38,38,0.4);">
+                                            <span class="w-2 h-2 rounded-full bg-white animate-ping absolute opacity-75"></span>
+                                            <span class="w-2 h-2 rounded-full bg-white relative"></span>
+                                            <div>
+                                                <div class="text-[10px] uppercase font-black text-red-100 leading-none">Keterlambatan</div>
+                                                <div class="leading-tight font-extrabold">TERLAMBAT {{ $this->lateDays }} HARI</div>
+                                            </div>
+                                        </div>
+                                    @elseif($this->activeOrder->ktp_collateral_status === 'held')
                                         <div class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200/90 shadow-sm">
                                             <span class="text-base">🪪</span>
                                             <div>
@@ -195,7 +222,7 @@
                                     <div class="w-6 h-6 rounded-lg bg-avocado-100 text-avocado-800 flex items-center justify-center">
                                         <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i>
                                     </div>
-                                    <span>Pencocokan & Kondisi Unit Fisik (Database)</span>
+                                    <span>Pencocokan & Kondisi Unit Fisik</span>
                                 </h4>
                                 <span class="text-[11px] font-semibold text-darkbrown-500">
                                     {{ count(array_filter($returnedItems)) }} / {{ $this->activeOrder->details->count() }} Diperiksa
@@ -249,15 +276,25 @@
                                             <div class="p-4 space-y-4 bg-white"
                                                  wire:key="inspection-item-{{ $detail->id }}"
                                                  x-data="{
+                                                     isExpired: @js($this->isExpiredUnpicked),
                                                      cond: @entangle('inspectionNotes.' . $detail->id).live,
                                                      fee: @entangle('damageFees.' . $detail->id).live,
                                                      setCond(val) {
+                                                         if (this.isExpired) return;
                                                          this.cond = val;
                                                          if (val === 'good') {
                                                              this.fee = 0;
                                                          }
                                                      }
                                                  }">
+
+                                                @if($this->isExpiredUnpicked)
+                                                    <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-900 font-semibold">
+                                                        <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                                                        <span>Pesanan tidak pernah diambil oleh penyewa. Kondisi unit tetap Baik dan tab Hilang / Rusak dinonaktifkan.</span>
+                                                    </div>
+                                                @endif
+
                                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                     {{-- Radio Badge / Card Pilihan Kondisi --}}
                                                     <div>
@@ -272,6 +309,7 @@
                                                                        name="condition_ui_{{ $detail->id }}"
                                                                        value="good"
                                                                        x-model="cond"
+                                                                       :disabled="isExpired"
                                                                        @change="if (cond === 'good') fee = 0"
                                                                        class="sr-only">
                                                                 <i data-lucide="check" class="w-4 h-4"></i>
@@ -279,24 +317,26 @@
                                                             </label>
 
                                                             {{-- Tombol Card: Rusak --}}
-                                                            <label :class="cond === 'damaged' ? 'bg-amber-500 text-white border-amber-600 shadow-sm shadow-amber-500/25 ring-2 ring-amber-400/40' : 'bg-wheat-50/60 text-darkbrown-700 border-wheat-200 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800'"
+                                                            <label :class="isExpired ? 'opacity-40 bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed select-none' : (cond === 'damaged' ? 'bg-amber-500 text-white border-amber-600 shadow-sm shadow-amber-500/25 ring-2 ring-amber-400/40' : 'bg-wheat-50/60 text-darkbrown-700 border-wheat-200 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800')"
                                                                    class="py-2.5 px-2 rounded-xl text-xs font-bold transition-all duration-100 flex flex-col items-center justify-center gap-1 border cursor-pointer select-none">
                                                                 <input type="radio"
                                                                        name="condition_ui_{{ $detail->id }}"
                                                                        value="damaged"
                                                                        x-model="cond"
+                                                                       :disabled="isExpired"
                                                                        class="sr-only">
                                                                 <i data-lucide="alert-triangle" class="w-4 h-4"></i>
                                                                 <span class="text-[11px] leading-tight">Rusak</span>
                                                             </label>
 
                                                             {{-- Tombol Card: Hilang --}}
-                                                            <label :class="cond === 'lost' ? 'bg-rose-600 text-white border-rose-700 shadow-sm shadow-rose-600/25 ring-2 ring-rose-400/40' : 'bg-wheat-50/60 text-darkbrown-700 border-wheat-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-800'"
+                                                            <label :class="isExpired ? 'opacity-40 bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed select-none' : (cond === 'lost' ? 'bg-rose-600 text-white border-rose-700 shadow-sm shadow-rose-600/25 ring-2 ring-rose-400/40' : 'bg-wheat-50/60 text-darkbrown-700 border-wheat-200 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-800')"
                                                                    class="py-2.5 px-2 rounded-xl text-xs font-bold transition-all duration-100 flex flex-col items-center justify-center gap-1 border cursor-pointer select-none">
                                                                 <input type="radio"
                                                                        name="condition_ui_{{ $detail->id }}"
                                                                        value="lost"
                                                                        x-model="cond"
+                                                                       :disabled="isExpired"
                                                                        class="sr-only">
                                                                 <i data-lucide="x-circle" class="w-4 h-4"></i>
                                                                 <span class="text-[11px] leading-tight">Hilang</span>
@@ -311,10 +351,6 @@
 <<<<<<< Updated upstream
                                                                 <span>Denda Kerusakan / Ganti Rugi</span>
                                                                 <span x-show="cond === 'damaged' || cond === 'lost'"
-=======
-                                                                <span x-text="cond === 'lost' ? 'Denda Barang Hilang / Ganti Rugi' : (cond === 'damaged' ? 'Denda Kerusakan' : 'Denda Kerusakan / Hilang')">Denda Kerusakan / Hilang</span>
-                                                                <span x-show="!isExpired && (cond === 'damaged' || cond === 'lost')"
->>>>>>> Stashed changes
                                                                       x-cloak
                                                                       class="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-300 animate-pulse">
                                                                     Wajib Diisi
@@ -323,16 +359,16 @@
                                                         </div>
                                                         <div class="relative">
                                                             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold"
-                                                                  :class="cond === 'good' ? 'text-darkbrown-300' : (((cond === 'damaged' || cond === 'lost') && (Number(fee) <= 0 || !fee)) ? 'text-rose-600' : 'text-darkbrown-400')">
+                                                                  :class="(isExpired || cond === 'good') ? 'text-darkbrown-300' : (((cond === 'damaged' || cond === 'lost') && (Number(fee) <= 0 || !fee)) ? 'text-rose-600' : 'text-darkbrown-400')">
                                                                 Rp
                                                             </span>
                                                             <input type="number"
                                                                    min="0"
                                                                    step="1000"
                                                                    x-model.number="fee"
-                                                                   :disabled="cond === 'good'"
-                                                                   :placeholder="cond === 'good' ? '0 (Kondisi Baik - Tanpa Denda)' : 'Masukkan nominal denda...'"
-                                                                   :class="cond === 'good' ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed select-none' : (((cond === 'damaged' || cond === 'lost') && (Number(fee) <= 0 || !fee)) ? 'bg-rose-50/70 border-rose-400 text-rose-900 focus:ring-2 focus:ring-rose-500/30 focus:border-rose-600 ring-1 ring-rose-400' : 'bg-wheat-50/50 border-wheat-300 text-darkbrown-900 focus:bg-white focus:ring-2 focus:ring-avocado-500/30 focus:border-avocado-500')"
+                                                                   :disabled="isExpired || cond === 'good'"
+                                                                   :placeholder="(isExpired || cond === 'good') ? '0 (Kondisi Baik - Tanpa Denda)' : 'Masukkan nominal denda...'"
+                                                                   :class="(isExpired || cond === 'good') ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed select-none' : (((cond === 'damaged' || cond === 'lost') && (Number(fee) <= 0 || !fee)) ? 'bg-rose-50/70 border-rose-400 text-rose-900 focus:ring-2 focus:ring-rose-500/30 focus:border-rose-600 ring-1 ring-rose-400' : 'bg-wheat-50/50 border-wheat-300 text-darkbrown-900 focus:bg-white focus:ring-2 focus:ring-avocado-500/30 focus:border-avocado-500')"
                                                                    class="w-full text-xs font-bold pl-10 pr-3.5 py-2.5 rounded-xl transition duration-150 shadow-sm" />
                                                         </div>
 
@@ -348,11 +384,10 @@
                                                 <div class="flex items-center justify-end pt-2 border-t border-wheat-100">
                                                     <button wire:click="markItemReturned({{ $detail->id }})"
                                                             :disabled="(cond === 'damaged' || cond === 'lost') && (Number(fee) <= 0 || !fee)"
-                                                            :class="((cond === 'damaged' || cond === 'lost') && (Number(fee) <= 0 || !fee)) ? 'bg-gray-200 text-gray-400 border border-gray-300 cursor-not-allowed opacity-80' : 'text-white shadow-sm cursor-pointer active:scale-95 hover:brightness-105'"
-                                                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200"
-                                                            style="background: linear-gradient(135deg, #4e6506 0%, #5c7608 60%, #6c8b08 100%); box-shadow: 0 4px 12px rgba(78,101,6,0.25);">
+                                                            :class="((cond === 'damaged' || cond === 'lost') && (Number(fee) <= 0 || !fee)) ? 'bg-wheat-200 text-darkbrown-400 border border-wheat-300 cursor-not-allowed opacity-70' : 'bg-avocado-700 hover:bg-avocado-800 text-white shadow-xs cursor-pointer active:scale-[0.98]'"
+                                                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all duration-150">
                                                         <i data-lucide="check" class="w-4 h-4"></i>
-                                                        <span>Konfirmasi Fisik Item</span>
+                                                        <span>Konfirmasi fisik item</span>
                                                     </button>
                                                 </div>
                                             </div>
@@ -368,6 +403,40 @@
                                 $isAllItemsInspected = ($totalItemsInOrder > 0 && $confirmedItemsCount >= $totalItemsInOrder);
                             @endphp
 
+                            {{-- Banner Keterlambatan (hanya tampil jika terlambat & bukan expired unpicked) --}}
+                            @if($this->isLate && !$this->isExpiredUnpicked)
+                                <div class="rounded-2xl border border-red-300 bg-red-50 p-4 space-y-2.5">
+                                    <div class="flex items-center gap-2.5">
+                                        <div class="w-8 h-8 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0">
+                                            <i data-lucide="clock-alert" class="w-4 h-4"></i>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs font-black text-red-900 uppercase tracking-wide">
+                                                Keterlambatan {{ $this->lateDays }} Hari — Denda Berjalan Otomatis
+                                            </p>
+                                            <p class="text-[11px] text-red-700 font-medium">
+                                                Jatuh tempo: {{ $this->activeOrder->return_date->format('d M Y') }} · Hari ini: {{ \Carbon\Carbon::today()->format('d M Y') }}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    @if(count($this->lateFeeBreakdown) > 0)
+                                        <div class="border-t border-red-200 pt-2.5 space-y-1.5">
+                                            <span class="text-[10px] font-black text-red-700 uppercase tracking-wider block">Rincian Denda per Item:</span>
+                                            @foreach($this->lateFeeBreakdown as $entry)
+                                                <div class="flex justify-between items-center text-[11px]">
+                                                    <span class="text-red-800 font-medium truncate max-w-[55%]">{{ $entry['name'] }}</span>
+                                                    <span class="text-red-900 font-bold shrink-0">
+                                                        Rp {{ number_format($entry['rate'], 0, ',', '.') }}/hari × {{ $entry['late_days'] }} hari
+                                                        = <span class="text-red-700 font-black">Rp {{ number_format($entry['subtotal'], 0, ',', '.') }}</span>
+                                                    </span>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
+
                             <div class="rounded-2xl p-5 border border-wheat-200 space-y-3 bg-gradient-to-br from-wheat-50/80 via-white to-wheat-100/40 shadow-sm">
                                 <div class="flex items-center justify-between pb-2 border-b border-wheat-200">
                                     <span class="text-xs font-bold text-darkbrown-700 uppercase tracking-wider">
@@ -380,7 +449,12 @@
 
                                 <div class="space-y-2 text-xs">
                                     <div class="flex justify-between items-center text-darkbrown-700">
-                                        <span class="font-medium">Denda Keterlambatan:</span>
+                                        <span class="font-medium">
+                                            Denda Keterlambatan:
+                                            @if($this->isLate && !$this->isExpiredUnpicked)
+                                                <span class="ml-1 text-[10px] font-black text-red-600">({{ $this->lateDays }} hari)</span>
+                                            @endif
+                                        </span>
                                         <span class="font-bold {{ (float)$this->calculatedLateFee > 0 ? 'text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200' : 'text-darkbrown-900' }}">
                                             Rp {{ number_format(abs((float)$this->calculatedLateFee), 0, ',', '.') }}
                                         </span>
@@ -438,15 +512,14 @@
                                 </div>
 
                                 <button wire:click="completeReturn"
-                                        class="w-full sm:w-auto py-3.5 px-8 rounded-xl font-black text-xs tracking-wider uppercase transition-all duration-200 flex items-center justify-center gap-2.5 {{ $isAllItemsInspected ? 'text-white cursor-pointer shadow-lg active:scale-95' : 'bg-gray-100 text-gray-400 border border-gray-300 cursor-not-allowed opacity-80' }}"
-                                        style="{{ $isAllItemsInspected ? 'background: linear-gradient(135deg, #4e6506 0%, #5c7608 60%, #6c8b08 100%); box-shadow: 0 4px 18px rgba(78,101,6,0.35);' : '' }}"
+                                        class="w-full sm:w-auto py-3 px-7 rounded-xl font-extrabold text-xs tracking-wider transition-all duration-150 flex items-center justify-center gap-2.5 {{ $isAllItemsInspected ? 'bg-avocado-700 hover:bg-avocado-800 text-white cursor-pointer shadow-md shadow-avocado-950/10 active:scale-[0.98]' : 'bg-wheat-100 text-darkbrown-400 border border-wheat-300 cursor-not-allowed opacity-70' }}"
                                         {{ !$isAllItemsInspected ? 'disabled' : '' }}>
                                     @if(!$isAllItemsInspected)
-                                        <i data-lucide="lock" class="w-4 h-4 text-amber-600 shrink-0"></i>
-                                        <span>Selesai Retur & Serahkan KTP</span>
+                                        <i data-lucide="lock" class="w-4 h-4 text-darkbrown-400 shrink-0"></i>
+                                        <span>{{ $this->isExpiredUnpicked ? 'Selesaikan pesanan kedaluwarsa' : 'Selesai retur & serahkan KTP' }}</span>
                                     @else
-                                        <i data-lucide="check" class="w-4 h-4"></i>
-                                        <span>Selesai Retur & Serahkan KTP (Completed)</span>
+                                        <i data-lucide="check" class="w-4 h-4 text-white"></i>
+                                        <span>{{ $this->isExpiredUnpicked ? 'Selesaikan & pulihkan unit' : 'Selesai retur & serahkan KTP' }}</span>
                                     @endif
                                 </button>
                             </div>
@@ -584,33 +657,44 @@
         </div>
     @endif
 
-    {{-- MODAL PELUNASAN DENDA (Tunai & QRIS Realtime Simulator) --}}
+    {{-- MODAL PELUNASAN DENDA (Tunai & QRIS Midtrans) --}}
     @if($showFineModal)
+        @php
+            $fineQrisPayment = $finePaymentMethod === 'qris' ? $this->fineQrisPayment : null;
+            $fineQrisImageUrl = $finePaymentMethod === 'qris' ? $this->fineQrisImageUrl : null;
+        @endphp
         <div class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-darkbrown-950/70 backdrop-blur-sm animate-fade-in">
             <div class="bg-white w-full max-w-lg rounded-3xl border border-wheat-300 shadow-2xl overflow-hidden">
                 <div class="p-5 text-white flex justify-between items-center"
                      style="background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 60%, #b91c1c 100%);">
                     <div class="flex items-center gap-2.5">
                         <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white text-base">
-                            ⚠️
+                            <i data-lucide="triangle-alert" class="h-4 w-4"></i>
                         </div>
                         <div>
                             <h3 class="text-base font-black tracking-tight text-white">Pelunasan Denda Retur</h3>
                             <p class="text-xs text-red-200">Total Denda: Rp {{ number_format($this->totalCharge, 0, ',', '.') }}</p>
                         </div>
                     </div>
-                    <button wire:click="$set('showFineModal', false)" class="text-white/80 hover:text-white p-1 rounded-lg">✕</button>
+                    <button wire:click="closeFineModal"
+                            wire:loading.attr="disabled"
+                            wire:target="closeFineModal"
+                            class="text-white/80 hover:text-white p-1 rounded-lg">
+                        <i data-lucide="x" class="h-4 w-4"></i>
+                    </button>
                 </div>
 
-                <div class="p-6 space-y-5 text-xs">
+                <div class="p-6 space-y-5 text-xs" wire:loading.class="pointer-events-none opacity-60" wire:target="selectFinePaymentMethod">
                     {{-- Pilihan Metode Pembayaran Denda --}}
                     <div>
                         <label class="block text-xs font-bold text-darkbrown-800 mb-2">Pilih Cara Pembayaran Denda:</label>
                         <div class="grid grid-cols-2 gap-3">
                             <button type="button"
-                                    wire:click="$set('finePaymentMethod', 'cash')"
+                                    wire:click="selectFinePaymentMethod('cash')"
+                                    wire:loading.attr="disabled"
+                                    wire:target="selectFinePaymentMethod"
                                     class="p-3.5 rounded-2xl border text-left flex items-center gap-3 transition cursor-pointer {{ $finePaymentMethod === 'cash' ? 'border-avocado-600 bg-avocado-50 ring-2 ring-avocado-500/20' : 'border-wheat-200 bg-white hover:bg-wheat-50' }}">
-                                <span class="text-xl">💵</span>
+                                <i data-lucide="banknote" class="h-5 w-5 shrink-0 text-avocado-700"></i>
                                 <div>
                                     <h4 class="font-bold text-darkbrown-900 text-xs">Tunai (Cash)</h4>
                                     <p class="text-[10px] text-darkbrown-500">Terima uang tunai di kasir</p>
@@ -618,9 +702,11 @@
                             </button>
 
                             <button type="button"
-                                    wire:click="$set('finePaymentMethod', 'qris')"
+                                    wire:click="selectFinePaymentMethod('qris')"
+                                    wire:loading.attr="disabled"
+                                    wire:target="selectFinePaymentMethod"
                                     class="p-3.5 rounded-2xl border text-left flex items-center gap-3 transition cursor-pointer {{ $finePaymentMethod === 'qris' ? 'border-avocado-600 bg-avocado-50 ring-2 ring-avocado-500/20' : 'border-wheat-200 bg-white hover:bg-wheat-50' }}">
-                                <span class="text-xl">📱</span>
+                                <i data-lucide="qr-code" class="h-5 w-5 shrink-0 text-avocado-700"></i>
                                 <div>
                                     <h4 class="font-bold text-darkbrown-900 text-xs">QRIS Dinamis</h4>
                                     <p class="text-[10px] text-darkbrown-500">Scan QRIS Realtime</p>
@@ -629,41 +715,99 @@
                         </div>
                     </div>
 
-                    @if($finePaymentMethod === 'cash')
-                        <div class="p-4 rounded-2xl bg-wheat-50 border border-wheat-200 space-y-3">
-                            <label class="block font-bold text-darkbrown-800">Nominal Uang Diterima (Rp):</label>
-                            <input type="number" wire:model.live="cashTendered" class="w-full text-base font-black py-2.5 px-3 rounded-xl border border-wheat-300 bg-white" placeholder="{{ $this->totalCharge }}" />
-                            <div class="flex justify-between font-bold text-darkbrown-800 pt-2 border-t border-wheat-200">
-                                <span>Kembalian:</span>
-                                <span class="text-avocado-700 font-black">
-                                    Rp {{ number_format(max(0, (float)$cashTendered - $this->totalCharge), 0, ',', '.') }}
-                                </span>
+                    <div wire:loading.remove wire:target="selectFinePaymentMethod">
+                        @if($finePaymentMethod === 'cash')
+                            <div class="p-4 rounded-2xl bg-wheat-50 border border-wheat-200 space-y-3">
+                                <label class="block font-bold text-darkbrown-800">Nominal Uang Diterima (Rp):</label>
+                                <input type="number" wire:model.live="cashTendered" class="w-full text-base font-black py-2.5 px-3 rounded-xl border border-wheat-300 bg-white" placeholder="{{ $this->totalCharge }}" />
+                                <div class="flex justify-between font-bold text-darkbrown-800 pt-2 border-t border-wheat-200">
+                                    <span>Kembalian:</span>
+                                    <span class="text-avocado-700 font-black">
+                                        Rp {{ number_format(max(0, (float)$cashTendered - $this->totalCharge), 0, ',', '.') }}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
-                    @else
-                        {{-- QRIS Simulation Modal / Interface --}}
-                        <div class="p-4 rounded-2xl bg-wheat-50 border border-wheat-200 text-center space-y-3">
-                            <div class="inline-block p-3 bg-white rounded-2xl shadow-sm border border-wheat-200">
-                                <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data={{ urlencode('TENDAKU-FINE-'.$this->activeOrder?->booking_code.'-'.$this->totalCharge) }}"
-                                     alt="QRIS Pelunasan Denda"
-                                     class="w-36 h-36 mx-auto rounded-lg" />
-                                <span class="text-[10px] font-mono font-bold text-darkbrown-600 mt-2 block">NMID: ID102003920199</span>
+                        @else
+                            <div class="p-4 rounded-2xl bg-wheat-50 border border-wheat-200 text-center space-y-3">
+                                @if($fineQrisPayment?->status === 'pending' && $fineQrisPayment->qris_details)
+                                    @php
+                                        $midtransQrisUrl = $fineQrisPayment->qris_details['qr_code_url'];
+                                    @endphp
+                                    <div class="inline-block p-3 bg-white rounded-2xl shadow-sm border border-wheat-200">
+                                        <img src="{{ $fineQrisImageUrl }}"
+                                             alt="QRIS Midtrans untuk pelunasan denda"
+                                             class="w-40 h-40 mx-auto rounded-lg" />
+                                    </div>
+                                    <div class="text-[11px] text-darkbrown-600">
+                                        Bayar <strong>Rp {{ number_format($fineQrisPayment->amount, 0, ',', '.') }}</strong>
+                                        melalui QRIS Midtrans {{ config('services.midtrans.is_production') ? '' : 'Sandbox' }}.
+                                        Status pembayaran akan diverifikasi oleh Midtrans.
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-center gap-2">
+                                        <button type="button"
+                                                x-data="{ copied: false }"
+                                                aria-label="Salin URL QRIS Midtrans"
+                                                title="Salin URL QRIS Midtrans"
+                                                @click="navigator.clipboard.writeText(@js($midtransQrisUrl)).then(() => { copied = true; setTimeout(() => copied = false, 1800) })"
+                                                class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-wheat-300 bg-white text-darkbrown-700 hover:bg-wheat-100">
+                                            <i x-show="!copied" data-lucide="copy" class="h-3.5 w-3.5"></i>
+                                            <i x-show="copied" data-lucide="check" class="h-3.5 w-3.5"></i>
+                                        </button>
+                                        @unless(config('services.midtrans.is_production'))
+                                            <a href="https://simulator.sandbox.midtrans.com/v2/qris/index"
+                                               target="_blank"
+                                               rel="noopener noreferrer"
+                                               aria-label="Bayar di Midtrans Sandbox"
+                                               class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-avocado-700 px-3 text-[10px] font-bold text-white hover:bg-avocado-800">
+                                                Bayar
+                                            </a>
+                                        @endunless
+                                    </div>
+                                    @unless(config('services.midtrans.is_production'))
+                                        <p class="text-[10px] text-darkbrown-500">
+                                            Tempel URL yang disalin pada kolom QR Code Image Url di simulator Midtrans.
+                                        </p>
+                                    @endunless
+                                @elseif($fineQrisPayment?->status === 'paid')
+                                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-800">
+                                        Pembayaran QRIS terverifikasi oleh Midtrans.
+                                    </div>
+                                @else
+                                    <p class="text-[11px] text-darkbrown-600">
+                                        QRIS belum tersedia. Ketuk pilihan QRIS untuk mencoba kembali.
+                                    </p>
+                                @endif
                             </div>
-                            <div class="text-[11px] text-darkbrown-600">
-                                Scan dengan aplikasi e-wallet / mobile banking pelanggan untuk melunasi denda sebesar <strong>Rp {{ number_format($this->totalCharge, 0, ',', '.') }}</strong>.
-                            </div>
-                        </div>
-                    @endif
+                        @endif
+                    </div>
+                    <div wire:loading wire:target="selectFinePaymentMethod" class="flex items-center justify-center gap-2 rounded-2xl border border-wheat-200 bg-wheat-50 p-5 text-xs font-semibold text-darkbrown-600">
+                        <i data-lucide="loader-circle" class="h-4 w-4 animate-spin"></i>
+                        Menyiapkan metode pembayaran...
+                    </div>
+
+                    @error('finePayment')
+                        <p class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">{{ $message }}</p>
+                    @enderror
+                    @error('cashTendered')
+                        <p class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">{{ $message }}</p>
+                    @enderror
 
                     <div class="flex items-center justify-end gap-3 pt-2">
-                        <button wire:click="$set('showFineModal', false)"
+                        <button wire:click="closeFineModal"
+                                wire:loading.attr="disabled"
+                                wire:target="closeFineModal"
                                 class="py-2.5 px-5 rounded-xl font-bold text-darkbrown-700 bg-wheat-100 hover:bg-wheat-200 transition cursor-pointer">
-                            Batal
+                            Tutup
                         </button>
-                        <button wire:click="processFinePayment"
-                                class="py-2.5 px-6 rounded-xl font-black text-white bg-avocado-600 hover:bg-avocado-700 shadow-md transition cursor-pointer active:scale-95">
-                            Konfirmasi Pembayaran Denda & Selesai
-                        </button>
+                        @if($finePaymentMethod === 'cash' || $this->fineQrisPayment)
+                            <button wire:click="processFinePayment"
+                                    wire:loading.attr="disabled"
+                                    class="py-2.5 px-6 rounded-xl font-black text-white bg-avocado-600 hover:bg-avocado-700 shadow-md transition cursor-pointer active:scale-95 disabled:opacity-60">
+                                {{ $finePaymentMethod === 'cash'
+                                    ? 'Terima Tunai & Selesaikan'
+                                    : ($this->fineQrisPayment?->status === 'paid' ? 'Selesaikan Retur' : 'Cek Status & Selesaikan') }}
+                            </button>
+                        @endif
                     </div>
                 </div>
             </div>

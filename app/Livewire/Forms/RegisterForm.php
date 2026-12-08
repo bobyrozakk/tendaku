@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Livewire\Form;
+use Throwable;
 
 class RegisterForm extends Form
 {
@@ -91,10 +92,14 @@ class RegisterForm extends Form
         $validated['password'] = Hash::make($validated['password']);
         $validated['role'] = 'customer';
 
-        event(new Registered($user = User::create($validated)));
+        $user = User::create($validated);
 
         Auth::login($user);
         app(CartService::class)->syncOnLogin($user);
+
+        // Event dikirim setelah login agar session sudah commit sebelum redirect.
+        // VerifyEmailQueued mengantri pengiriman sehingga tidak memblokir HTTP response.
+        $this->dispatchRegisteredEvent($user);
 
         return $user;
     }
@@ -144,7 +149,7 @@ class RegisterForm extends Form
             'form.password.confirmed' => 'Konfirmasi password tidak cocok.',
         ]);
 
-        return DB::transaction(function () use ($validated): User {
+        $user = DB::transaction(function () use ($validated): User {
             // Generate slug unik toko rental
             $baseSlug = Str::slug($validated['store_name']) ?: 'vendor-'.Str::random(6);
             $slug = $baseSlug;
@@ -166,7 +171,7 @@ class RegisterForm extends Form
             ]);
 
             // 2. Buat akun User sebagai vendor_owner
-            $user = User::create([
+            return User::create([
                 'vendor_id' => $vendor->id,
                 'name' => $validated['name'],
                 'email' => $validated['email'],
@@ -177,12 +182,30 @@ class RegisterForm extends Form
                 'role' => 'vendor_owner',
                 'is_active' => true,
             ]);
-
-            event(new Registered($user));
-
-            Auth::login($user);
-
-            return $user;
         });
+
+        Auth::login($user);
+
+        // Event dikirim setelah transaksi database commit dan login agar worker langsung menemukan user.
+        $this->dispatchRegisteredEvent($user);
+
+        return $user;
+    }
+
+    /**
+     * Kirim event Registered dengan proteksi agar kegagalan sinkron tidak menjatuhkan registrasi.
+     */
+    protected function dispatchRegisteredEvent(User $user): void
+    {
+        try {
+            event(new Registered($user));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            session()->flash(
+                'warning',
+                'Akun berhasil dibuat, namun email verifikasi belum dapat dikirim. Silakan klik Kirim ulang email.'
+            );
+        }
     }
 }

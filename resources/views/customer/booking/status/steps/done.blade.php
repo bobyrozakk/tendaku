@@ -1,149 +1,232 @@
-{{-- Step "Transaksi selesai". Semua data dari rentals / rental_details / payments. --}}
 @php
     $isCompleted = $rental->status === 'completed';
-    $isReturned  = $rental->returned_at !== null || in_array($rental->status, ['returned', 'completed'], true);
+    $isReturned = $rental->returned_at !== null || in_array($rental->status, ['returned', 'completed'], true);
 
-    $details      = $rental->details;
-    $inspected    = $details->filter(fn ($d) => ! empty($d->condition_after));
-    $allInspected = $details->isNotEmpty() && $inspected->count() === $details->count();
-    $damageTotal  = (float) $rental->total_damage_fee;
+    $details = $rental->details;
+    $fineTotal = (float) $rental->total_late_fee + (float) $rental->total_damage_fee;
+    $finePaid = $rental->payments
+        ->where('payment_type', 'fine')
+        ->where('status', 'paid')
+        ->isNotEmpty();
+    $fineDue = $hasDenda && ! $finePaid;
 
-    $finePaid = $rental->payments->where('payment_type', 'fine')->where('status', 'paid')->isNotEmpty();
-    $fineDue  = $hasDenda && ! $finePaid;
-
-    // Waktu selesai: saat kasir menutup pengembalian (fallback updated_at untuk data lama)
-    $tz        = config('app.timezone', 'Asia/Jakarta');
-    $doneAt    = ($rental->returned_at ?? $rental->updated_at)?->copy()->timezone($tz);
-    $tzLabel   = match ($tz) {
-        'Asia/Jakarta'  => 'WIB',
+    $timezone = config('app.timezone', 'Asia/Jakarta');
+    $doneAt = ($rental->returned_at ?? $rental->updated_at)?->copy()->timezone($timezone);
+    $timezoneLabel = match ($timezone) {
+        'Asia/Jakarta' => 'WIB',
         'Asia/Makassar' => 'WITA',
         'Asia/Jayapura' => 'WIT',
-        default         => $doneAt?->format('T'),
+        default => $doneAt?->format('T'),
     };
 
-    $badgeOk   = 'bg-avocado-100 text-avocado-800 border-avocado-300';
-    $badgeWait = 'bg-sunglow-100 text-goldenrod-900 border-sunglow-300';
-    $badgeBad  = 'bg-red-50 text-red-800 border-red-200';
-
-    // Hero
-    if ($isCompleted) {
-        $heroTitle = 'Transaksi Selesai';
-        $heroSub   = 'Penyewaan telah selesai dan seluruh kewajiban telah dipenuhi.';
-    } elseif ($isReturned && $fineDue) {
-        $heroTitle = 'Menunggu Pelunasan Denda';
-        $heroSub   = 'Alat sudah dikembalikan. Transaksi selesai setelah denda dilunasi.';
-    } elseif ($isReturned) {
-        $heroTitle = 'Menyelesaikan Transaksi';
-        $heroSub   = 'Alat sudah dikembalikan. Vendor sedang menyelesaikan pemeriksaan dan jaminan.';
-    } else {
-        $heroTitle = 'Belum Selesai';
-        $heroSub   = 'Transaksi selesai setelah alat dikembalikan dan seluruh kewajiban dipenuhi.';
-    }
-
-    // Baris pengembalian alat
-    if ($isReturned && $allInspected) {
-        $retBadge = ['Selesai', $badgeOk];
-        $retDesc  = $damageTotal > 0
-            ? 'Alat telah dikembalikan. Ada catatan kerusakan dengan denda ' . $rupiah($damageTotal) . '.'
-            : 'Alat telah dikembalikan dan pemeriksaan selesai.';
-    } elseif ($isReturned) {
-        $retBadge = ['Diperiksa', $badgeWait];
-        $retDesc  = "Alat sudah diterima. {$inspected->count()} dari {$details->count()} unit selesai diperiksa.";
-    } else {
-        $retBadge = ['Belum', $badgeWait];
-        $retDesc  = 'Menunggu alat dikembalikan ke vendor.';
-    }
-
-    // Baris jaminan
-    $ktpStatus = $rental->ktp_collateral_status;
-    if ($ktpStatus === 'returned') {
-        $ktpBadge2 = ['Selesai', $badgeOk];
-        $ktpDesc   = 'KTP sudah dikembalikan' . ($rental->ktp_returned_at ? ' pada ' . $fmtDateTime($rental->ktp_returned_at->copy()->timezone($tz)) . '.' : '.');
-    } elseif ($ktpStatus === 'held') {
-        $ktpBadge2 = ['Ditahan', $badgeWait];
-        $ktpDesc   = 'KTP masih ditahan di toko sampai pemeriksaan selesai.';
-    } else {
-        $ktpBadge2 = ['Belum', $badgeWait];
-        $ktpDesc   = 'Jaminan belum diproses.';
-    }
+    [$title, $description] = match (true) {
+        $isCompleted => [
+            'Pengembalian Selesai',
+            'Pengembalian alat telah diperiksa dan transaksi telah diselesaikan.',
+        ],
+        $fineDue => [
+            'Menunggu Pelunasan Denda',
+            'Lunasi denda untuk menyelesaikan transaksi.',
+        ],
+        $isReturned => [
+            'Pemeriksaan Pengembalian',
+            'Alat sudah diterima dan sedang diperiksa vendor.',
+        ],
+        default => [
+            'Menunggu Pengembalian',
+            'Kembalikan alat ke vendor untuk menyelesaikan transaksi.',
+        ],
+    };
 @endphp
 
-{{-- Hero --}}
-<div class="flex flex-col items-center text-center gap-2 pt-2">
-    <i data-lucide="{{ $isCompleted ? 'circle-check' : 'clock' }}"
-       class="h-9 w-9 {{ $isCompleted ? 'text-avocado-600' : 'text-goldenrod-600' }}"></i>
-    <h4 class="text-lg font-bold text-darkbrown-900 mt-1">{{ $heroTitle }}</h4>
-    <p class="text-sm text-darkbrown-600 max-w-xs">{{ $heroSub }}</p>
-    <span class="mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold border {{ $isCompleted ? $badgeOk : $badgeWait }}">
-        {{ $isCompleted ? 'Selesai' : 'Belum selesai' }}
-    </span>
-</div>
-
-{{-- Total & waktu selesai --}}
-<div class="flex items-end justify-between gap-4 pt-4 border-t border-wheat-200">
-    <div>
-        <div class="text-sm text-darkbrown-500">Total pembayaran</div>
-        <div class="mt-1 text-3xl font-extrabold tracking-tight text-avocado-700">{{ $rupiah($totalFinal) }}</div>
-    </div>
-    <div class="text-right">
-        <div class="text-sm text-darkbrown-500">Selesai pada</div>
+<div class="rounded-2xl border-2 border-dashed border-wheat-300 bg-gradient-to-b from-white to-[#fbf8f0] p-4 shadow-sm sm:p-5">
+    <header class="flex flex-col gap-3 border-b border-dashed border-wheat-300 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-3">
+            <i data-lucide="{{ $isCompleted ? 'circle-check' : 'clock' }}"
+               class="h-6 w-6 shrink-0 {{ $isCompleted ? 'text-avocado-700' : 'text-goldenrod-600' }}"></i>
+            <div>
+                <h2 class="font-bold text-darkbrown-900">{{ $title }}</h2>
+                <p class="text-sm text-darkbrown-600">{{ $description }}</p>
+            </div>
+        </div>
         @if($isCompleted && $doneAt)
-            <div class="mt-1 font-bold text-darkbrown-900">{{ $fmtDate($doneAt) }}</div>
-            <div class="text-xs text-darkbrown-500 mt-0.5">{{ $doneAt->format('H:i') }} {{ $tzLabel }}</div>
-        @else
-            <div class="mt-1 font-bold text-darkbrown-500">Belum selesai</div>
+            <div class="flex shrink-0 items-center gap-1.5 text-xs font-medium text-darkbrown-500 sm:pl-4">
+                <i data-lucide="calendar-clock" class="h-4 w-4"></i>
+                <span>{{ $doneAt->translatedFormat('d M Y, H:i') }} {{ $timezoneLabel }}</span>
+            </div>
         @endif
-    </div>
-</div>
+    </header>
 
-{{-- Ringkasan kewajiban --}}
-<ul class="pt-4 border-t border-wheat-200 space-y-4 text-sm">
-    <li class="flex items-start gap-3">
-        <i data-lucide="package-check" class="h-5 w-5 mt-0.5 shrink-0 text-darkbrown-700"></i>
-        <div class="flex-1 min-w-0">
-            <div class="font-semibold text-darkbrown-900">Pengembalian alat</div>
-            <p class="text-darkbrown-500 mt-0.5">{{ $retDesc }}</p>
-        </div>
-        <span class="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-bold border {{ $retBadge[1] }}">{{ $retBadge[0] }}</span>
-    </li>
-
-    <li class="flex items-start gap-3">
-        <i data-lucide="shield-check" class="h-5 w-5 mt-0.5 shrink-0 text-darkbrown-700"></i>
-        <div class="flex-1 min-w-0">
-            <div class="font-semibold text-darkbrown-900">Jaminan / deposit</div>
-            <p class="text-darkbrown-500 mt-0.5">{{ $ktpDesc }}</p>
-        </div>
-        <span class="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-bold border {{ $ktpBadge2[1] }}">{{ $ktpBadge2[0] }}</span>
-    </li>
-
-    @if($hasDenda)
-        <li class="flex items-start gap-3">
-            <i data-lucide="receipt" class="h-5 w-5 mt-0.5 shrink-0 text-darkbrown-700"></i>
-            <div class="flex-1 min-w-0">
-                <div class="font-semibold text-darkbrown-900">Denda</div>
-                <p class="text-darkbrown-500 mt-0.5">
-                    {{ $rupiah($fineAmount) }}
-                    @if($rental->total_late_fee > 0 && $rental->total_damage_fee > 0)
-                        (keterlambatan {{ $rupiah($rental->total_late_fee) }}, kerusakan {{ $rupiah($rental->total_damage_fee) }})
-                    @elseif($rental->total_late_fee > 0)
-                        (keterlambatan)
-                    @else
-                        (kerusakan unit)
-                    @endif
+    @if($isLateReturn)
+        <section class="mt-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-red-900">
+            <i data-lucide="triangle-alert" class="mt-0.5 h-5 w-5 shrink-0 text-red-700"></i>
+            <div class="min-w-0">
+                <h3 class="text-sm font-bold">Terlambat Dikembalikan</h3>
+                <p class="mt-0.5 text-sm leading-relaxed">
+                    Alat dikembalikan {{ $lateReturnDays }} hari setelah batas
+                    ({{ \Carbon\Carbon::parse($rental->return_date)->translatedFormat('d M Y') }}
+                    hingga {{ \Carbon\Carbon::parse($actualReturnDate)->translatedFormat('d M Y') }}).
                 </p>
             </div>
-            <span class="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-bold border {{ $finePaid ? $badgeOk : $badgeBad }}">{{ $finePaid ? 'Lunas' : 'Belum dibayar' }}</span>
-        </li>
+        </section>
     @endif
 
-    <li>
-        <a href="{{ route('booking.receipt', $rental->booking_code) }}" class="flex items-start gap-3 group">
-            <i data-lucide="receipt-text" class="h-5 w-5 mt-0.5 shrink-0 text-darkbrown-700"></i>
-            <div class="flex-1 min-w-0">
-                <div class="font-semibold text-darkbrown-900 group-hover:text-avocado-700 transition">Bukti transaksi</div>
-                <p class="text-darkbrown-500 mt-0.5">Lihat rincian pembayaran dan informasi penyewaan.</p>
+    <section class="flex flex-col gap-2 border-b border-dashed border-wheat-300 py-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+            <p class="text-sm font-medium text-darkbrown-600">Total Pembayaran</p>
+            <p class="mt-0.5 text-3xl font-extrabold tracking-tight text-avocado-800">{{ $rupiah($totalFinal) }}</p>
+        </div>
+        <p class="text-sm text-darkbrown-600">
+            Termasuk denda <span class="font-bold text-darkbrown-900">{{ $rupiah($fineTotal) }}</span>
+        </p>
+    </section>
+
+    <div class="grid grid-cols-1 gap-4 py-4 sm:grid-cols-2">
+        <section>
+            <div class="mb-2 flex items-center justify-between gap-3">
+                <h3 class="font-bold text-darkbrown-900">Hasil Pengembalian</h3>
+                <span class="text-xs text-darkbrown-500">{{ $details->count() }} Item Diperiksa</span>
             </div>
-            <i data-lucide="chevron-right" class="h-4 w-4 mt-1 shrink-0 text-darkbrown-500"></i>
-        </a>
-    </li>
-</ul>
+
+            <div class="divide-y divide-dashed divide-wheat-300">
+                @forelse($details as $detail)
+                    @php
+                        $condition = $detail->condition_after;
+                        $conditionLabel = match ($condition) {
+                            'lost' => 'Hilang',
+                            'damaged' => 'Rusak',
+                            'good' => 'Baik',
+                            default => 'Belum diperiksa',
+                        };
+                        $conditionColor = match ($condition) {
+                            'lost', 'damaged' => 'text-red-700',
+                            'good' => 'text-avocado-700',
+                            default => 'text-darkbrown-400',
+                        };
+                        $damageFee = (float) ($detail->damage_fee ?? 0);
+                    @endphp
+                    <div class="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-semibold text-darkbrown-900">
+                                {{ $detail->masterItem?->name ?? 'Peralatan Camping' }}
+                            </p>
+                            <p class="truncate text-xs text-darkbrown-500">
+                                {{ $detail->itemUnit?->unit_code ?? '-' }}
+                                <span class="px-1 text-wheat-500">·</span>
+                                {{ $detail->itemUnit?->barcode ?? 'Tanpa barcode' }}
+                            </p>
+                        </div>
+                        <div class="shrink-0 text-left text-xs sm:text-right">
+                            <p class="font-semibold {{ $conditionColor }}">{{ $conditionLabel }}</p>
+                            <p class="mt-0.5 text-darkbrown-500">
+                                {{ $damageFee > 0 ? 'Denda '.$rupiah($damageFee) : 'Tanpa denda' }}
+                            </p>
+                        </div>
+                    </div>
+                @empty
+                    <p class="py-2 text-sm text-darkbrown-500">Belum ada barang untuk diperiksa.</p>
+                @endforelse
+            </div>
+        </section>
+
+        <div class="space-y-4 border-t border-dashed border-wheat-300 pt-4 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+            <section>
+                <h3 class="mb-2 font-bold text-darkbrown-900">Rincian Pembayaran</h3>
+                <div class="space-y-2 text-sm">
+                    <div class="flex justify-between gap-3 text-darkbrown-600">
+                        <span>Biaya Sewa</span>
+                        <span class="font-medium text-darkbrown-900">{{ $rupiah($rental->grand_total) }}</span>
+                    </div>
+                    @if($rental->total_late_fee > 0)
+                        <div class="flex justify-between gap-3 text-darkbrown-600">
+                            <span>Denda keterlambatan</span>
+                            <span class="font-medium text-darkbrown-900">{{ $rupiah($rental->total_late_fee) }}</span>
+                        </div>
+                    @endif
+                    @if($rental->total_damage_fee > 0)
+                        <div class="flex justify-between gap-3 text-darkbrown-600">
+                            <span>Denda kerusakan unit</span>
+                            <span class="font-medium text-darkbrown-900">{{ $rupiah($rental->total_damage_fee) }}</span>
+                        </div>
+                    @endif
+                    <div class="flex justify-between gap-3 border-t border-dashed border-wheat-300 pt-2 text-darkbrown-600">
+                        <span>Total Denda</span>
+                        <span class="font-medium text-darkbrown-900">{{ $rupiah($fineTotal) }}</span>
+                    </div>
+                    <div class="flex justify-between gap-3 border-t border-dashed border-wheat-300 pt-2 font-bold text-darkbrown-900">
+                        <span>Total Pembayaran Akhir</span>
+                        <span class="text-avocado-800">{{ $rupiah($totalFinal) }}</span>
+                    </div>
+                </div>
+
+                @if($canPayFine && $fineDue)
+                    <button type="button" @click="payNow()" :disabled="paying"
+                            class="mt-3 inline-flex min-h-[44px] sm:min-h-0 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-red-700 disabled:opacity-70">
+                        <i data-lucide="credit-card" class="h-4 w-4"></i>
+                        Bayar denda {{ $rupiah($fineAmount) }}
+                    </button>
+                @endif
+            </section>
+
+            <section class="flex items-start gap-3 border-t border-dashed border-wheat-300 pt-3">
+                <i data-lucide="id-card" class="mt-0.5 h-5 w-5 shrink-0 text-darkbrown-600"></i>
+                <div class="min-w-0 text-sm">
+                    <h3 class="font-bold text-darkbrown-900">Jaminan KTP</h3>
+                    <p class="text-darkbrown-600">
+                        @if($rental->ktp_collateral_status === 'returned')
+                            Sudah dikembalikan kepada penyewa.
+                        @elseif($rental->ktp_collateral_status === 'held')
+                            Masih ditahan di toko.
+                        @else
+                            Belum diproses.
+                        @endif
+                    </p>
+                    @if($rental->ktp_collateral_status === 'returned' && $rental->ktp_returned_at)
+                        <p class="mt-0.5 text-xs text-darkbrown-400">
+                            {{ $rental->ktp_returned_at->copy()->timezone($timezone)->translatedFormat('d M Y, H:i') }} {{ $timezoneLabel }}
+                        </p>
+                    @endif
+                </div>
+            </section>
+        </div>
+    </div>
+
+    @if($isReturned || $isCompleted)
+        <section class="border-t border-dashed border-wheat-300 pt-4">
+            <div class="flex items-center gap-2">
+                <i data-lucide="receipt-text" class="h-5 w-5 shrink-0 text-darkbrown-600"></i>
+                <div class="min-w-0">
+                    <h3 class="font-bold text-darkbrown-900">Bukti Transaksi</h3>
+                    <p class="truncate text-sm font-semibold text-darkbrown-800">{{ $rental->vendor?->name ?? 'Tendaku Outdoor' }}</p>
+                    <p class="truncate text-xs text-darkbrown-500">{{ $rental->vendor?->address ?? '-' }}</p>
+                </div>
+            </div>
+
+            <dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-dashed border-wheat-300 pt-3 text-xs sm:grid-cols-4">
+                <div class="min-w-0">
+                    <dt class="text-darkbrown-400">Kode Booking</dt>
+                    <dd class="truncate font-mono font-semibold text-darkbrown-800">{{ $rental->booking_code }}</dd>
+                </div>
+                <div class="min-w-0">
+                    <dt class="text-darkbrown-400">Penyewa</dt>
+                    <dd class="truncate font-semibold text-darkbrown-800">{{ $renterName }}</dd>
+                </div>
+                <div class="min-w-0">
+                    <dt class="text-darkbrown-400">Kasir Pemeriksa</dt>
+                    <dd class="truncate font-semibold text-darkbrown-800">{{ $rental->returnedBy?->name ?? 'Kasir Tendaku' }}</dd>
+                </div>
+                <div class="min-w-0">
+                    <dt class="text-darkbrown-400">Waktu Pengembalian</dt>
+                    <dd class="truncate font-semibold text-darkbrown-800">{{ $doneAt?->translatedFormat('d M Y, H:i') ?? '-' }}</dd>
+                </div>
+            </dl>
+
+            <a href="{{ route('booking.receipt', $rental->booking_code) }}"
+               target="_blank"
+               class="mt-3 inline-flex min-h-[44px] sm:min-h-0 w-full items-center justify-center gap-2 rounded-xl border border-wheat-400 bg-wheat-100 px-4 py-2.5 text-sm font-bold text-darkbrown-900 transition hover:bg-wheat-200">
+                <i data-lucide="printer" class="h-4 w-4"></i>
+                Lihat & Cetak Struk
+            </a>
+        </section>
+    @endif
+</div>

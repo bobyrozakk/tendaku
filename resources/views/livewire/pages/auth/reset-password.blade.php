@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Auth\Events\PasswordReset;
+use App\Support\AuthStatusMessage;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Session;
@@ -25,7 +26,7 @@ new #[Layout('layouts.guest')] class extends Component
     {
         $this->token = $token;
 
-        $this->email = request()->string('email');
+        $this->email = Str::lower(trim((string) request()->string('email')));
     }
 
     /**
@@ -33,6 +34,8 @@ new #[Layout('layouts.guest')] class extends Component
      */
     public function resetPassword(): void
     {
+        $this->email = Str::lower(trim($this->email));
+
         $this->validate([
             'token' => ['required'],
             'email' => ['required', 'string', 'email'],
@@ -58,12 +61,12 @@ new #[Layout('layouts.guest')] class extends Component
         // the application's home authenticated view. If there is an error we can
         // redirect them back to where they came from with their error message.
         if ($status != Password::PASSWORD_RESET) {
-            $this->addError('email', __($status));
+            $this->addError('email', AuthStatusMessage::translate($status));
 
             return;
         }
 
-        Session::flash('status', __($status));
+        Session::flash('status', AuthStatusMessage::translate($status));
 
         $this->redirectRoute('login', navigate: true);
     }

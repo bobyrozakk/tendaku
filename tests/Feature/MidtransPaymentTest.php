@@ -6,6 +6,8 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Services\Payment\MidtransService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Mockery;
 use Mockery\MockInterface;
 use Tests\Concerns\CreatesMidtransFixtures;
@@ -49,6 +51,38 @@ class MidtransPaymentTest extends TestCase
         ]);
     }
 
+    public function test_qris_image_is_fetched_from_midtrans_with_server_authentication(): void
+    {
+        [, , $payment] = $this->createRentalWithPendingPayment();
+        $qrisUrl = 'https://api.sandbox.midtrans.com/v2/qris/test-transaction/qr-code';
+        $payment->update([
+            'payment_channel' => 'qris',
+            'raw_notification' => [
+                'actions' => [
+                    [
+                        'name' => 'generate-qr-code-v2',
+                        'method' => 'GET',
+                        'url' => 'https://merchants-app.sbx.midtrans.com/v4/qris/gopay/example/qr-code',
+                    ],
+                    ['name' => 'generate-qr-code', 'method' => 'GET', 'url' => $qrisUrl],
+                ],
+            ],
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.sandbox.midtrans.com/v2/qris/*' => Http::response('png-image-data', 200, [
+                'Content-Type' => 'image/png',
+            ]),
+        ]);
+
+        $image = app(MidtransService::class)->getQrisImage($payment->fresh());
+
+        $this->assertSame('png-image-data', $image);
+        Http::assertSent(fn (Request $request): bool => $request->url() === $qrisUrl
+            && $request->hasHeader('Authorization', 'Basic '.base64_encode(self::SERVER_KEY.':'))
+            && $request->hasHeader('Accept', 'image/png'));
+    }
+
     public function test_unauthenticated_customer_cannot_request_a_snap_token(): void
     {
         [, $rental] = $this->createRentalWithPendingPayment();
@@ -82,7 +116,7 @@ class MidtransPaymentTest extends TestCase
             ->assertJsonPath('message', 'Rental ini tidak lagi menunggu pembayaran.');
     }
 
-    public function test_valid_settlement_notification_marks_payment_paid_and_confirms_rental(): void
+    public function test_valid_settlement_notification_marks_payment_paid_and_keeps_rental_pending(): void
     {
         [, $rental, $payment] = $this->createRentalWithPendingPayment();
         $notification = $this->signedNotification([
@@ -104,11 +138,11 @@ class MidtransPaymentTest extends TestCase
         ]);
         $this->assertDatabaseHas('rentals', [
             'id' => $rental->getKey(),
-            'status' => 'confirmed',
+            'status' => 'pending',
         ]);
     }
 
-    public function test_accepted_capture_notification_marks_payment_paid_and_confirms_rental(): void
+    public function test_accepted_capture_notification_marks_payment_paid_and_keeps_rental_pending(): void
     {
         [, $rental, $payment] = $this->createRentalWithPendingPayment();
         $notification = $this->signedNotification([
@@ -126,7 +160,7 @@ class MidtransPaymentTest extends TestCase
         ]);
         $this->assertDatabaseHas('rentals', [
             'id' => $rental->getKey(),
-            'status' => 'confirmed',
+            'status' => 'pending',
         ]);
     }
 
@@ -230,7 +264,7 @@ class MidtransPaymentTest extends TestCase
         $this->assertSame($paidAt->toDateTimeString(), $payment->refresh()->paid_at->toDateTimeString());
         $this->assertDatabaseHas('rentals', [
             'id' => $rental->getKey(),
-            'status' => 'confirmed',
+            'status' => 'pending',
         ]);
     }
 

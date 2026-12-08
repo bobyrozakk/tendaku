@@ -2,10 +2,10 @@
 
 namespace App\Livewire\Customer;
 
-use App\Models\ItemUnit;
 use App\Models\MasterItem;
 use App\Services\Booking\AvailabilityService;
 use App\Services\Booking\CartService;
+use App\Services\Booking\CatalogAvailability;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -44,16 +44,20 @@ class ProductBooking extends Component
     /**
      * Inisialisasi properti saat komponen dimuat.
      */
-    public function mount(MasterItem $product): void
+    public function mount(MasterItem $product, ?string $startDate = null, ?string $endDate = null): void
     {
         $this->product = $product;
         $this->quantity = 1;
         $this->duration_days = 1;
 
-        $this->pickup_date = Carbon::tomorrow()->format('Y-m-d');
+        $dateRange = app(CatalogAvailability::class)->dateRange($startDate, $endDate);
+        $this->pickup_date = $dateRange['start_date'] ?? $startDate ?? '';
+        $this->return_date = $dateRange['end_date'] ?? $endDate ?? '';
         $this->pickup_time = '09:00';
 
-        $this->syncReturnFromDuration();
+        if ($dateRange !== null) {
+            $this->duration_days = max(1, (int) Carbon::parse($this->pickup_date)->diffInDays(Carbon::parse($this->return_date)));
+        }
 
         // Cek produk pada keranjang multi-item maupun struktur lama.
         $cart = app(CartService::class)->get(Auth::user());
@@ -242,27 +246,15 @@ class ProductBooking extends Component
      * Hitung stok unit yang tersedia.
      */
     #[Computed]
-    public function availableStock(): int
+    public function availableStock(): ?int
     {
         if (empty($this->pickup_date) || empty($this->return_date)) {
-            return ItemUnit::withoutGlobalScope('vendor')
-                ->where('master_item_id', $this->product->id)
-                ->where('status', 'available')
-                ->count();
+            return null;
         }
 
-        try {
-            return app(AvailabilityService::class)->checkAvailability(
-                $this->product->id,
-                $this->pickup_date,
-                $this->return_date
-            );
-        } catch (\Throwable) {
-            return ItemUnit::withoutGlobalScope('vendor')
-                ->where('master_item_id', $this->product->id)
-                ->where('status', 'available')
-                ->count();
-        }
+        $availability = app(CatalogAvailability::class);
+
+        return $availability->stock($this->product->id, $availability->dateRange($this->pickup_date, $this->return_date));
     }
 
     /**
@@ -283,6 +275,27 @@ class ProductBooking extends Component
             );
         } catch (\Throwable) {
             return [];
+        }
+    }
+
+    /**
+     * Sisa unit per hari untuk kalender ketersediaan di halaman detail.
+     *
+     * @return array{total: int, days: array<string, int>}
+     */
+    #[Computed]
+    public function availabilityCalendar(): array
+    {
+        try {
+            return app(AvailabilityService::class)->dailyAvailability(
+                $this->product->id,
+                Carbon::today(),
+                Carbon::today()->addDays(self::CALENDAR_AHEAD_DAYS)
+            );
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return ['total' => 0, 'days' => []];
         }
     }
 
@@ -377,11 +390,11 @@ class ProductBooking extends Component
 
         $this->inCart = true;
 
-        $this->dispatch('notify', [
-            'type' => 'success',
-            'title' => 'Ditambahkan ke Keranjang! 🛒',
-            'message' => "{$this->product->name} ({$this->quantity} unit, {$this->totalDays} hari) berhasil masuk keranjang.",
-        ]);
+        $this->dispatch('notify',
+            type: 'success',
+            title: 'Ditambahkan ke Keranjang! 🛒',
+            message: "{$this->product->name} ({$this->quantity} unit) berhasil masuk keranjang.",
+        );
 
         $this->dispatch('cart-updated', count: $result['total_count']);
 
@@ -389,36 +402,54 @@ class ProductBooking extends Component
     }
 
     /**
-     * Tambahkan pilihan lalu langsung buka checkout.
-     * Guest memulai checkout dari pilihan saat ini tanpa melewati halaman keranjang.
+     * Buka checkout langsung dari pilihan saat ini tanpa menambah keranjang.
      */
     public function checkoutNow(): ?string
     {
-        $result = $this->addSelectionToCart(Auth::guest());
-
-        if ($result === null) {
+        if (! $this->validateAvailableSelection()) {
             return null;
         }
 
-        $this->inCart = true;
+        return $this->openDirectCheckout();
+    }
 
-        $this->dispatch('cart-updated', count: $result['total_count']);
-        $this->redirectRoute('checkout.index');
+    /** Buka pemilihan jadwal tanpa membuat reservasi atau mengubah keranjang member. */
+    public function chooseSchedule(): ?string
+    {
+        $availability = app(CatalogAvailability::class);
+        if ($availability->dateRange($this->pickup_date, $this->return_date) === null) {
+            $dateRange = $availability->dateRange();
+            $this->pickup_date = $dateRange['start_date'];
+            $this->return_date = $dateRange['end_date'];
+            $this->duration_days = 1;
+        }
+
+        if (! $this->validateSelection()) {
+            return null;
+        }
+
+        return $this->openDirectCheckout();
+    }
+
+    private function openDirectCheckout(): ?string
+    {
+        app(CartService::class)->setDirect($this->selectionData());
+
+        $this->dispatch('checkout-redirecting');
+        $this->redirectRoute('checkout.index', ['direct' => 1]);
 
         return null;
     }
 
     /**
-     * Validasi pilihan lalu simpan ke keranjang.
-     *
-     * @return array{status: 'success', cart: array<string, mixed>, total_count: int}|null
+     * Validasi jadwal, durasi, dan jumlah unit sebelum membuka halaman Booking.
      */
-    private function addSelectionToCart(bool $replaceCart = false): ?array
+    private function validateSelection(): bool
     {
         $this->validate();
 
         if (! $this->validateReturnDateTime()) {
-            return null;
+            return false;
         }
 
         if ($this->totalDays <= 0) {
@@ -427,26 +458,45 @@ class ProductBooking extends Component
                 'Durasi sewa harus minimal 1 hari.'
             );
 
-            return null;
+            return false;
         }
 
-        // Validasi ketersediaan stok.
+        return true;
+    }
+
+    private function validateAvailableSelection(): bool
+    {
+        unset($this->availableStock);
+        if (! $this->validateSelection()) {
+            return false;
+        }
+
+        if ($this->availableStock === null) {
+            $this->addError('quantity', 'Ketersediaan belum dapat diperiksa. Silakan coba lagi.');
+
+            return false;
+        }
+
         if ($this->quantity > $this->availableStock) {
             $this->addError(
                 'quantity',
                 "Stok tidak mencukupi. Hanya tersedia {$this->availableStock} unit untuk tanggal yang dipilih."
             );
 
-            return null;
+            return false;
         }
 
-        $cartService = app(CartService::class);
+        return true;
+    }
 
-        if ($replaceCart) {
-            $cartService->clear();
-        }
-
-        $cartData = [
+    /**
+     * Data pilihan produk untuk keranjang maupun checkout langsung.
+     *
+     * @return array<string, mixed>
+     */
+    private function selectionData(): array
+    {
+        return [
             'master_item_id' => $this->product->id,
             'product_id' => $this->product->id,
             'product_name' => $this->product->name,
@@ -465,10 +515,22 @@ class ProductBooking extends Component
             'vendor_name' => $this->product->vendor?->name ?? 'Vendor',
             'category_name' => $this->product->category?->name,
         ];
+    }
+
+    /**
+     * Validasi pilihan lalu simpan ke keranjang.
+     *
+     * @return array{status: 'success', cart: array<string, mixed>, total_count: int}|null
+     */
+    private function addSelectionToCart(): ?array
+    {
+        if (! $this->validateAvailableSelection()) {
+            return null;
+        }
 
         // Pengecekan vendor dan penambahan item ditangani CartService.
-        $result = $cartService->addItem(
-            $cartData,
+        $result = app(CartService::class)->addItem(
+            $this->selectionData(),
             Auth::user()
         );
 
@@ -477,11 +539,11 @@ class ProductBooking extends Component
             $existingVendor = $result['existing_vendor']
                 ?? 'toko sebelumnya';
 
-            $this->dispatch('notify', [
-                'type' => 'warning',
-                'title' => 'Keranjang Beda Toko',
-                'message' => "Keranjangmu masih berisi produk dari {$existingVendor}. Sewa harus dari 1 vendor yang sama. Selesaikan atau kosongkan keranjang terlebih dahulu.",
-            ]);
+            $this->dispatch('notify',
+                type: 'warning',
+                title: 'Keranjang Beda Toko',
+                message: "Keranjangmu masih berisi produk dari {$existingVendor}. Sewa harus dari 1 vendor yang sama. Selesaikan atau kosongkan keranjang terlebih dahulu.",
+            );
 
             return null;
         }
@@ -495,6 +557,16 @@ class ProductBooking extends Component
     public function proceedToBooking(): mixed
     {
         if (Auth::check() && $this->inCart) {
+            $this->validate();
+            if (! $this->validateReturnDateTime()) {
+                return null;
+            }
+            app(CartService::class)->updateDates([
+                'pickup_date' => $this->pickup_date,
+                'return_date' => $this->return_date,
+                'pickup_time' => $this->pickup_time,
+                'return_time' => $this->return_time,
+            ], Auth::user());
             $this->redirectRoute('checkout.index');
 
             return null;
@@ -505,6 +577,10 @@ class ProductBooking extends Component
 
     public function render(): View
     {
-        return view('livewire.customer.product-booking');
+        return view('livewire.customer.product-booking', [
+            'dateRange' => $this->pickup_date && $this->return_date
+                ? app(CatalogAvailability::class)->dateRange($this->pickup_date, $this->return_date)
+                : null,
+        ]);
     }
 }

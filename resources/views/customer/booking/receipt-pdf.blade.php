@@ -38,6 +38,10 @@
         <tr><td>Mulai Sewa</td><td class="r">{{ $pickup->format('d/m/Y') }}</td></tr>
         <tr><td>Akhir Sewa</td><td class="r">{{ $return->format('d/m/Y') }}</td></tr>
         <tr><td>Durasi Sewa</td><td class="r">{{ $days }} hari</td></tr>
+        @if ($isLateReturn)
+            <tr><td>Status Pengembalian</td><td class="r"><strong>Terlambat Dikembalikan ({{ $lateReturnDays }} hari)</strong></td></tr>
+            <tr><td>Dikembalikan Aktual</td><td class="r">{{ $actualReturnDate->format('d/m/Y') }}</td></tr>
+        @endif
     </table>
 
     <div class="section-title">RINCIAN BARANG</div>
@@ -67,19 +71,6 @@
         @if ($discount > 0)
             <tr><td>Diskon</td><td class="r">- Rp {{ number_format($discount, 0, ',', '.') }}</td></tr>
         @endif
-<<<<<<< Updated upstream
-=======
-        <tr><td>Total Denda</td><td class="r">Rp {{ number_format($totalFine, 0, ',', '.') }}</td></tr>
-        @if (($lateFee ?? 0) > 0)
-            <tr><td class="muted">&nbsp;&nbsp;• Denda Keterlambatan</td><td class="r muted">Rp {{ number_format($lateFee, 0, ',', '.') }}</td></tr>
-        @endif
-        @if (($damageFee ?? 0) > 0)
-            <tr><td class="muted">&nbsp;&nbsp;• Denda Kerusakan</td><td class="r muted">Rp {{ number_format($damageFee, 0, ',', '.') }}</td></tr>
-        @endif
-        @if (($lostFee ?? 0) > 0)
-            <tr><td class="muted">&nbsp;&nbsp;• Denda Barang Hilang</td><td class="r muted">Rp {{ number_format($lostFee, 0, ',', '.') }}</td></tr>
-        @endif
->>>>>>> Stashed changes
     </table>
     <div class="divider"></div>
     <table>

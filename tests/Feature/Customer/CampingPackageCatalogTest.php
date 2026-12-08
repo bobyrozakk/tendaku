@@ -135,7 +135,25 @@ class CampingPackageCatalogTest extends TestCase
         $response->assertSee('Paket Detail Lengkap');
         $response->assertSee('Tenda Dome 4P');
         $response->assertSee('Rp 275.000');
+        $response->assertSee('Harga paket per hari');
+        $response->assertSee('/ hari');
+        $response->assertSee($package->description);
+        $response->assertSee($this->activeVendor->name);
+        $response->assertSee('2 unit (1 jenis)');
+        $response->assertSee('2x');
         $response->assertSee('3 hari');
+
+        foreach (['pickup_date', 'pickup_time', 'return_date', 'return_time', 'duration_days', 'pickup_method', 'customer_address_id'] as $field) {
+            $response->assertDontSee('name="'.$field.'"', false);
+        }
+        $response->assertDontSee('Estimasi Paket:');
+        $response->assertDontSee('Diantar (+Rp 25.000)');
+        $response->assertDontSee('packagePrice:', false);
+
+        preg_match_all('/<a\b[^>]*href="([^"]+)"[^>]*>\s*Sewa Paket\s*<\/a>/u', $response->getContent(), $buttons);
+
+        $this->assertNotEmpty($buttons[1]);
+        $this->assertSame([route('customer.packages.booking', ['id' => $package->id])], array_values(array_unique($buttons[1])));
     }
 
     public function test_package_detail_returns_404_for_inactive_package_or_suspended_vendor(): void
@@ -154,6 +172,57 @@ class CampingPackageCatalogTest extends TestCase
         $this->actingAs($customer)
             ->get(route('customer.packages.show', $suspendedPackage->id))
             ->assertNotFound();
+    }
+
+    public function test_catalog_rent_buttons_link_to_each_selected_package_detail(): void
+    {
+        $customer = User::factory()->create(['role' => 'customer']);
+        $first = $this->createPackage($this->activeVendor, 'Paket Pertama', 'paket-pertama', ['price' => 50000]);
+        $second = $this->createPackage($this->activeVendor, 'Paket Kedua', 'paket-kedua', ['price' => 70000]);
+
+        $html = $this->actingAs($customer)->get(route('customer.packages.index'))->assertOk()->getContent();
+        preg_match_all('/<a\b[^>]*href="([^"]+)"[^>]*>\s*Lihat Detail\s*<\/a>/u', $html, $buttons);
+
+        $this->assertNotEmpty($buttons[1]);
+        $this->assertContains(route('customer.packages.show', ['id' => $first->id]), $buttons[1]);
+        $this->assertContains(route('customer.packages.show', ['id' => $second->id]), $buttons[1]);
+    }
+
+    public function test_selected_package_checkout_ignores_unrelated_regular_cart(): void
+    {
+        $customer = User::factory()->create(['role' => 'customer']);
+        $package = $this->createPackage($this->activeVendor, 'Paket Dua Alat', 'paket-dua-alat', ['price' => 50000]);
+        $stove = $this->tenda->replicate();
+        $stove->fill(['name' => 'Kompor', 'slug' => 'kompor', 'daily_rate' => 15000])->save();
+        $package->packageItems()->createMany([
+            ['master_item_id' => $this->tenda->id, 'quantity' => 1],
+            ['master_item_id' => $stove->id, 'quantity' => 1],
+        ]);
+        $this->actingAs($customer)->withSession(['booking_cart' => [
+            'master_item_id' => $stove->id, 'quantity' => 1,
+            'pickup_date' => now()->addDay()->toDateString(), 'return_date' => now()->addDays(2)->toDateString(),
+        ]]);
+        $html = $this->get(route('customer.packages.index'))->assertOk()->getContent();
+        preg_match('/<a\b[^>]*href="([^"]+)"[^>]*>\s*Lihat Detail\s*<\/a>/u', $html, $button);
+        $this->assertArrayHasKey(1, $button);
+
+        $detail = $this->get($button[1])->assertOk()->assertViewIs('customer.packages.show');
+        preg_match('/<a\b[^>]*href="([^"]+)"[^>]*>\s*Sewa Paket\s*<\/a>/u', $detail->getContent(), $bookingButton);
+        $this->assertArrayHasKey(1, $bookingButton);
+        $this->assertSame(route('customer.packages.booking', ['id' => $package->id]), $bookingButton[1]);
+
+        $this->get($bookingButton[1])->assertOk()->assertViewIs('customer.checkout.package')
+            ->assertViewHas('package', fn (CampingPackage $selected): bool => $selected->id === $package->id
+                && (float) $selected->price === 50000.0
+                && $selected->packageItems->count() === 2
+                && (int) $selected->packageItems->sum('quantity') === 2)
+            ->assertSee('packageCheckout(')->assertSee('Tenda Dome 4P')->assertSee('Kompor')
+            ->assertSee('Isi Paket')->assertSee('Pengambilan Alat')->assertSee('Data Penyewa')
+            ->assertSee('Diantar ke lokasi')->assertSee('Tambah Alamat Pengantaran');
+        $this->assertSame($stove->id, session('booking_cart.master_item_id'));
+        $this->assertSame(1, session('booking_cart.quantity'));
+        $this->assertDatabaseCount('rentals', 0);
+        $this->assertDatabaseCount('payments', 0);
     }
 
     /**

@@ -3,8 +3,8 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use App\Notifications\VerifyEmailQueued;
 use Illuminate\Auth\Events\Verified;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
@@ -73,7 +73,39 @@ class EmailVerificationTest extends TestCase
 
         $component->call('sendVerification');
 
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, VerifyEmailQueued::class);
         $component->assertSessionHas('status', 'verification-link-sent');
+    }
+
+    public function test_generated_verification_notification_url_verifies_email(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $mailMessage = (new VerifyEmailQueued)->toMail($user);
+        $pathAndQuery = (string) str($mailMessage->actionUrl)->after(url('/'));
+
+        $response = $this->get($pathAndQuery);
+
+        $response->assertRedirect(route('home', absolute: false));
+        $this->assertTrue($user->fresh()->hasVerifiedEmail());
+    }
+
+    public function test_send_verification_reports_error_instead_of_false_success_when_sync_mail_fails(): void
+    {
+        config([
+            'queue.default' => 'sync',
+            'mail.default' => 'brevo',
+            'services.brevo.key' => '',
+        ]);
+
+        $user = User::factory()->unverified()->create();
+
+        Volt::actingAs($user)
+            ->test('pages.auth.verify-email')
+            ->call('sendVerification')
+            ->assertOk()
+            ->assertSessionMissing('status')
+            ->assertSet('errorMessage', 'Gagal mengirim email verifikasi. Silakan coba beberapa saat lagi.')
+            ->assertSee('Gagal mengirim email verifikasi. Silakan coba beberapa saat lagi.');
     }
 }

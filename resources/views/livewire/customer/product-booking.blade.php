@@ -1,479 +1,379 @@
-<div class="card-tendaku rounded-2xl bg-white border border-wheat-200 shadow-tendaku-lg sticky top-6 overflow-hidden">
+@php
+    $item = $this->product;
+    $vendor = $item->vendor;
+    $vendorName = $vendor?->name ?? 'Tendaku Vendor';
+    $categoryName = $item->category?->name ?? 'Alat Outdoor';
+    $dominantCondition = $item->dominant_condition;
+    $itemAge = $item->item_age;
 
-    {{-- HEADER: Harga & Tagline "Tanpa Deposit" --}}
-    <div class="bg-gradient-to-br from-darkbrown-900 to-darkbrown-800 px-6 pt-6 pb-5">
-        <span class="inline-block text-[10px] font-bold uppercase tracking-widest text-wheat-400 mb-1">
-            Tarif Sewa Peralatan
-        </span>
-        <div class="flex items-baseline gap-2">
-            <span class="text-3xl md:text-4xl font-extrabold text-white font-heading">
-                Rp {{ number_format($this->product->daily_rate, 0, ',', '.') }}
-            </span>
-            <span class="text-sm font-semibold text-wheat-400">/ hari</span>
-        </div>
-        <div class="flex items-center gap-1.5 mt-2">
-            <span class="w-2 h-2 rounded-full bg-avocado-400 animate-pulse flex-shrink-0"></span>
-            <span class="text-[11px] text-avocado-300 font-semibold">
-                Jaminan KTP Asli — Tanpa Deposit Uang
-            </span>
-        </div>
-    </div>
+    $isGuest = auth()->guest();
+    $canSubmit = $this->availableStock >= $this->quantity && $this->availableStock > 0;
 
-    <div class="p-6 space-y-5">        {{-- VENDOR BADGE & UMUR BARANG --}}
-        <div class="p-3.5 rounded-xl bg-wheat-50 border border-wheat-200 space-y-2">
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    @if($this->product->vendor)
-                        @auth
-                            <a href="{{ route('customer.stores.show', $this->product->vendor->slug ?? $this->product->vendor_id) }}" 
-                               class="w-9 h-9 rounded-lg bg-darkbrown-800 text-sunglow-300 flex items-center justify-center flex-shrink-0 hover:bg-darkbrown-900 transition"
-                               title="Kunjungi Profil Toko {{ $this->product->vendor->name }}">
-                                <i data-lucide="store" class="w-4 h-4"></i>
-                            </a>
-                        @else
-                            <button type="button" 
-                                    @click="$dispatch('open-guest-store-modal')" 
-                                    class="w-9 h-9 rounded-lg bg-darkbrown-800 text-sunglow-300 flex items-center justify-center flex-shrink-0 hover:bg-darkbrown-900 transition cursor-pointer"
-                                    title="Kunjungi Profil Toko {{ $this->product->vendor->name }}">
-                                <i data-lucide="store" class="w-4 h-4"></i>
-                            </button>
-                        @endauth
-                        <div class="min-w-0">
-                            <h4 class="text-xs font-bold text-darkbrown-900 truncate">
-                                @auth
-                                    <a href="{{ route('customer.stores.show', $this->product->vendor->slug ?? $this->product->vendor_id) }}" 
-                                       class="hover:text-avocado-700 transition underline-offset-2 hover:underline">
-                                        {{ $this->product->vendor->name }}
-                                    </a>
-                                @else
-                                    <button type="button" 
-                                            @click="$dispatch('open-guest-store-modal')" 
-                                            class="hover:text-avocado-700 transition underline-offset-2 hover:underline cursor-pointer font-bold text-left truncate block max-w-full">
-                                        {{ $this->product->vendor->name }}
-                                    </button>
-                                @endauth
-                            </h4>
-                            <p class="text-[10px] text-darkbrown-500 font-medium truncate">
-                                {{ $this->product->vendor->city ?? 'Penyedia Resmi' }}
-                            </p>
-                        </div>
-                    @else
-                        <div class="w-9 h-9 rounded-lg bg-darkbrown-800 text-sunglow-300 flex items-center justify-center flex-shrink-0">
-                            <i data-lucide="store" class="w-4 h-4"></i>
-                        </div>
-                        <div class="min-w-0">
-                            <h4 class="text-xs font-bold text-darkbrown-900 truncate">
-                                {{ $this->product->vendor?->name ?? 'Tendaku Store' }}
-                            </h4>
-                            <p class="text-[10px] text-darkbrown-500 font-medium truncate">
-                                {{ $this->product->vendor?->city ?? 'Penyedia Resmi' }}
-                            </p>
-                        </div>
-                    @endif
-                </div>
-                @if($this->product->vendor)
-                    @auth
-                        <a href="{{ route('customer.stores.show', $this->product->vendor->slug ?? $this->product->vendor_id) }}" 
-                           class="badge-avocado text-[10px] flex-shrink-0 inline-flex items-center gap-1 hover:bg-avocado-200 transition"
-                           title="Kunjungi Profil Toko">
-                            <i data-lucide="store" class="w-3 h-3"></i>
-                            <span>Kunjungi Toko</span>
-                        </a>
-                    @else
-                        <button type="button" 
-                                @click="$dispatch('open-guest-store-modal')" 
-                                class="badge-avocado text-[10px] flex-shrink-0 inline-flex items-center gap-1 hover:bg-avocado-200 transition cursor-pointer"
-                                title="Kunjungi Profil Toko">
-                            <i data-lucide="store" class="w-3 h-3"></i>
-                            <span>Kunjungi Toko</span>
-                        </button>
-                    @endauth
-                @else
-                    <span class="badge-avocado text-[10px] flex-shrink-0 inline-flex items-center gap-1">
-                        <i data-lucide="badge-check" class="w-3 h-3"></i>
-                        <span>Vendor Aktif</span>
-                    </span>
-                @endif
-            </div>
+    $itemImages = $item->images->pluck('image_url')->filter()->values();
 
-            <div class="pt-2 border-t border-wheat-200 flex items-center justify-between text-[11px] text-darkbrown-600 font-medium">
-                <span class="inline-flex items-center gap-1">
-                    <i data-lucide="clock" class="w-3 h-3 text-darkbrown-500"></i>
-                    {{ $this->product->item_age }}
-                </span>
-                <span class="font-semibold text-avocado-800 inline-flex items-center gap-1">
-                    <i data-lucide="shield" class="w-3 h-3 text-avocado-600"></i>
-                    {{ $this->product->dominant_condition }}
-                </span>
-            </div>
-        </div>
+    if ($itemImages->isEmpty() && $item->image_url) {
+        $itemImages = collect([$item->image_url]);
+    }
 
-        {{-- FORM BOOKING --}}
-        @php
-            $isGuest = auth()->guest();
-            $submitAction = $isGuest ? 'checkoutNow' : 'addToCart';
-        @endphp
-        <form wire:submit="{{ $submitAction }}" id="booking-form" class="space-y-4">
+    $mainImage = $itemImages->first();
+    $galleryImages = $itemImages->all();
 
-            <div class="flex items-center justify-between">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-darkbrown-700 flex items-center gap-2">
-                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-avocado-600"></i>
-                    <span>Formulir Sewa</span>
-                </h3>
+    $storeUrl = $vendor ? route('customer.stores.show', $vendor->slug ?? $item->vendor_id) : null;
 
-                {{-- Indikator Tanggal Penuh --}}
-                @if($this->isOutOfStock)
-                    <span class="text-[10px] text-red-600 font-semibold inline-flex items-center gap-1" title="Tidak ada unit yang bisa disewa dalam {{ count($this->fullyBookedDates) }} hari ke depan">
-                        <i data-lucide="alert-triangle" class="w-3 h-3 text-red-500"></i>
-                        Stok habis
-                    </span>
-                @elseif(count($this->fullyBookedDates) > 0)
-                    <span class="text-[10px] text-red-600 font-semibold inline-flex items-center gap-1" title="Ada tanggal di mana unit habis total">
-                        <i data-lucide="alert-triangle" class="w-3 h-3 text-red-500"></i>
-                        {{ count($this->fullyBookedDates) }} tanggal stok habis
-                    </span>
-                @endif
-            </div>
+    $visitStoreClass = 'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-wheat-300/80 bg-wheat-100 px-3.5 py-2 text-xs font-bold text-darkbrown-800 transition hover:border-avocado-500 hover:bg-wheat-200 hover:text-avocado-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500 focus-visible:ring-offset-2';
 
-            {{-- Tanggal & Jam Pengambilan (Pickup) --}}
-            <div class="space-y-1.5">
-                <label class="block text-xs font-semibold text-darkbrown-700">
-                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-darkbrown-500 inline-block mr-1 align-sub"></i>
-                    Tanggal & Jam Pengambilan (Pickup)
-                </label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div>
-                        <input
-                            type="date"
-                            id="pickup_date"
-                            wire:model.live="pickup_date"
-                            min="{{ \Carbon\Carbon::today()->format('Y-m-d') }}"
-                            class="input-tendaku w-full text-xs py-2 px-3 rounded-xl transition-all
-                                @error('pickup_date') border-red-400 ring-2 ring-red-200 focus:ring-red-400 @enderror"
-                            required
-                        />
-                        @error('pickup_date')
-                            <p class="mt-1 flex items-center gap-1 text-[11px] font-semibold text-red-600">
-                                {{ $message }}
-                            </p>
-                        @enderror
-                    </div>
-                    <div>
-                        <input
-                            type="time"
-                            id="pickup_time"
-                            wire:model.live="pickup_time"
-                            class="input-tendaku w-full text-xs py-2 px-3 rounded-xl transition-all
-                                @error('pickup_time') border-red-400 ring-2 ring-red-200 focus:ring-red-400 @enderror"
-                            required
-                        />
-                        @error('pickup_time')
-                            <p class="mt-1 flex items-center gap-1 text-[11px] font-semibold text-red-600">
-                                {{ $message }}
-                            </p>
-                        @enderror
-                    </div>
-                </div>
-            </div>
+    $sectionHeadingClass = 'font-display text-xl font-normal text-darkbrown-900 sm:text-2xl';
 
-            {{-- Durasi Sewa (24 Jam Penuh per Hari) --}}
-            <div class="space-y-1.5">
-                <div class="flex items-center justify-between">
-                    <label class="text-xs font-semibold text-darkbrown-700">
-                        <i data-lucide="hourglass" class="w-3.5 h-3.5 text-darkbrown-500 inline-block mr-1 align-sub"></i>
-                        Durasi Sewa
-                    </label>
-                    <span class="text-[10px] font-bold text-avocado-700 bg-avocado-50 border border-avocado-200 px-2 py-0.5 rounded-full">
-                        1 Hari = 24 Jam Penuh
-                    </span>
-                </div>
-                <div class="flex items-center gap-2">
-                    <button
-                        type="button"
-                        wire:click="$set('duration_days', {{ max(1, $duration_days - 1) }})"
-                        class="w-10 h-10 rounded-xl border border-wheat-300 bg-wheat-100 hover:bg-wheat-200 text-darkbrown-800 font-extrabold flex items-center justify-center transition"
-                    >
-                        -
-                    </button>
-                    <div class="flex-1 relative">
-                        <input
-                            type="number"
-                            id="duration_days"
-                            wire:model.live="duration_days"
-                            min="1"
-                            class="input-tendaku w-full text-center font-bold text-sm py-2 px-3 rounded-xl border-wheat-300"
-                            required
-                        />
-                        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-darkbrown-500 pointer-events-none">
-                            Hari
-                        </span>
-                    </div>
-                    <button
-                        type="button"
-                        wire:click="$set('duration_days', {{ $duration_days + 1 }})"
-                        class="w-10 h-10 rounded-xl border border-wheat-300 bg-wheat-100 hover:bg-wheat-200 text-darkbrown-800 font-extrabold flex items-center justify-center transition"
-                    >
-                        +
-                    </button>
-                </div>
-                @error('duration_days')
-                    <p class="mt-1 flex items-center gap-1 text-[11px] font-semibold text-red-600">
-                        {{ $message }}
-                    </p>
-                @enderror
-            </div>
+    $stepperClass = 'flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-wheat-300 bg-wheat-100 font-extrabold text-darkbrown-800 transition hover:bg-wheat-200 disabled:cursor-not-allowed disabled:opacity-40';
+@endphp
 
-            {{-- Tanggal & Waktu Selesai (Return Deadline) --}}
-            <div class="space-y-1.5">
-                <div class="flex items-center justify-between">
-                    <label class="text-xs font-semibold text-darkbrown-700">
-                        <i data-lucide="flag" class="w-3.5 h-3.5 text-darkbrown-500 inline-block mr-1 align-sub"></i>
-                        Batas Waktu Pengembalian (Return)
-                    </label>
-                    <span class="text-[10px] text-darkbrown-500 font-medium">
-                        Maks. {{ $duration_days * 24 }} Jam
-                    </span>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div>
-                        <input
-                            type="date"
-                            id="return_date"
-                            wire:model.live="return_date"
-                            min="{{ $pickup_date ?: \Carbon\Carbon::today()->format('Y-m-d') }}"
-                            class="input-tendaku w-full text-xs py-2 px-3 rounded-xl transition-all
-                                @error('return_date') border-red-400 ring-2 ring-red-200 focus:ring-red-400 @enderror"
-                            required
-                        />
-                        @error('return_date')
-                            <p class="mt-1 flex items-center gap-1 text-[11px] font-semibold text-red-600">
-                                {{ $message }}
-                            </p>
-                        @enderror
-                    </div>
-                    <div>
-                        <input
-                            type="time"
-                            id="return_time"
-                            wire:model.live="return_time"
-                            class="input-tendaku w-full text-xs py-2 px-3 rounded-xl transition-all
-                                @error('return_time') border-red-400 ring-2 ring-red-200 focus:ring-red-400 @enderror"
-                            required
-                        />
-                        @error('return_time')
-                            <p class="mt-1 flex items-center gap-1 text-[11px] font-semibold text-red-600">
-                                {{ $message }}
-                            </p>
-                        @enderror
-                    </div>
-                </div>
-            </div>
+{{--
+    Layout (desktop): foto + detail di kiri, panel beli (sticky) di kanan.
+    Urutan DOM = urutan mobile: foto, panel beli, detail.
+--}}
+<div class="grid grid-cols-1 items-start gap-x-6 gap-y-6 lg:grid-cols-12">
 
-            {{-- Jumlah Unit (Quantity) --}}
-            <div>
-                <div class="flex items-center justify-between mb-1.5">
-                    <label for="quantity" class="text-xs font-semibold text-darkbrown-700">
-                        <i data-lucide="package" class="w-3.5 h-3.5 text-darkbrown-500 inline-block mr-1 align-sub"></i>
-                        Jumlah Unit
-                    </label>
-                    <span class="text-[11px] font-bold text-darkbrown-600">
-                        Tersedia:
-                        <strong class="{{ $this->availableStock > 0 ? 'text-avocado-700' : 'text-red-600' }}">
-                            {{ $this->availableStock }} Unit
-                        </strong>
-                    </span>
-                </div>
-                <div class="flex items-center gap-2">
-                    <button
-                        type="button"
-                        wire:click="$set('quantity', {{ max(1, $quantity - 1) }})"
-                        class="w-10 h-10 rounded-xl border border-wheat-300 bg-wheat-100 hover:bg-wheat-200 text-darkbrown-800 font-extrabold flex items-center justify-center transition"
-                    >
-                        -
-                    </button>
-                    <input
-                        type="number"
-                        id="quantity"
-                        wire:model.live="quantity"
-                        min="1"
-                        max="{{ max(1, $this->availableStock) }}"
-                        class="input-tendaku flex-1 text-center font-bold text-sm py-2 px-3 rounded-xl border-wheat-300"
-                        required
-                    />
-                    <button
-                        type="button"
-                        wire:click="$set('quantity', {{ $quantity + 1 }})"
-                        class="w-10 h-10 rounded-xl border border-wheat-300 bg-wheat-100 hover:bg-wheat-200 text-darkbrown-800 font-extrabold flex items-center justify-center transition"
-                    >
-                        +
-                    </button>
-                </div>
-                @error('quantity')
-                    <p class="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-red-600">
-                        {{ $message }}
-                    </p>
-                @enderror
-            </div>
-
-            {{-- RINGKASAN BIAYA & STOK REAL-TIME --}}
-            @if($this->totalDays > 0)
-                <div
-                    class="rounded-xl overflow-hidden border {{ $this->availableStock >= $this->quantity ? 'border-avocado-200 bg-avocado-50/60' : 'border-red-200 bg-red-50/60' }} divide-y divide-wheat-200"
-                    wire:loading.class="opacity-60"
-                    wire:target="pickup_date,return_date,quantity"
-                >
-                    {{-- Status Ketersediaan --}}
-                    @if($this->availableStock >= $this->quantity)
-                        <div class="px-4 py-2 flex items-center gap-1.5 bg-avocado-600">
-                            <i data-lucide="check" class="w-3.5 h-3.5 text-white"></i>
-                            <span class="text-[11px] font-bold text-white tracking-wide">
-                                Stok Tersedia ({{ $this->availableStock }} unit siap sewa)
-                            </span>
-                        </div>
-                    @else
-                        <div class="px-4 py-2 flex items-center gap-1.5 bg-red-600">
-                            <i data-lucide="x" class="w-3.5 h-3.5 text-white"></i>
-                            <span class="text-[11px] font-bold text-white tracking-wide">
-                                Stok Kurang! Hanya sisa {{ $this->availableStock }} unit
-                            </span>
-                        </div>
-                    @endif
-
-                    <div class="px-4 py-3 space-y-2">
-                        {{-- Periode --}}
-                        <div class="flex justify-between items-center text-xs">
-                            <span class="text-darkbrown-600 font-medium">Periode Sewa</span>
-                            <span class="font-bold text-darkbrown-900 text-right">
-                                {{ \Carbon\Carbon::parse($pickup_date)->translatedFormat('d M Y') }} {{ $pickup_time }}
-                                →
-                                {{ \Carbon\Carbon::parse($return_date)->translatedFormat('d M Y') }} {{ $return_time }}
-                            </span>
-                        </div>
-
-                        {{-- Durasi & Unit --}}
-                        <div class="flex justify-between items-center text-xs">
-                            <span class="text-darkbrown-600 font-medium">Rincian Sewa</span>
-                            <span class="font-extrabold text-darkbrown-900">
-                                {{ $this->quantity }} Unit × {{ $this->totalDays }} Hari ({{ $this->totalDays * 24 }} Jam)
-                            </span>
-                        </div>
-
-                        {{-- Tarif Harian --}}
-                        <div class="flex justify-between items-center text-xs">
-                            <span class="text-darkbrown-600 font-medium">Tarif / Hari (24 Jam)</span>
-                            <span class="font-semibold text-darkbrown-900">
-                                Rp {{ number_format($this->product->daily_rate, 0, ',', '.') }}
-                            </span>
-                        </div>
-                    </div>
-
-                    {{-- Total Harga Instan --}}
-                    <div class="px-4 py-3 flex justify-between items-baseline bg-white/70">
-                        <span class="text-xs font-bold text-darkbrown-900">Total Estimasi</span>
-                        <div class="text-right">
-                            <span class="text-2xl font-extrabold text-avocado-800 font-heading">
-                                Rp {{ number_format($this->totalPrice, 0, ',', '.') }}
-                            </span>
-                            <p class="text-[10px] text-darkbrown-500 font-medium">
-                                ({{ $this->quantity }} unit × {{ $this->totalDays }} hari × Rp {{ number_format($this->product->daily_rate, 0, ',', '.') }})
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            @endif
-
-            {{-- Loading Feedback --}}
-            <div wire:loading wire:target="pickup_date,pickup_time,duration_days,return_date,return_time,quantity" class="flex items-center gap-2 text-xs text-darkbrown-500 font-medium justify-center py-1">
-                <svg class="animate-spin h-3.5 w-3.5 text-avocado-600" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                </svg>
-                Memeriksa ketersediaan stok & menghitung total...
-            </div>
-
-            {{-- TOMBOL UTAMA: Sewa Sekarang --}}
+    {{-- Foto produk (carousel: bisa digeser + auto-scroll, bar durasi di bawah foto) --}}
+    <div class="lg:col-span-7 lg:col-start-1 lg:row-start-1">
+        <x-photo-carousel :images="$galleryImages" :alt="$item->name">
+        @if($vendor)
             @php
-                $canSubmit = $this->totalDays > 0 && $this->availableStock >= $this->quantity;
+                $visitStorePillClass = 'inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white/95 px-3.5 py-2 text-xs font-bold text-darkbrown-900 shadow-md backdrop-blur transition hover:bg-white hover:text-avocado-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-darkbrown-900';
             @endphp
-            <button
-                type="submit"
-                id="{{ $isGuest ? 'btn-checkout' : 'btn-masuk-keranjang' }}"
-                wire:loading.attr="disabled"
-                wire:loading.class="opacity-75 cursor-wait"
-                @class([
-                    'w-full py-3.5 px-6 rounded-xl font-extrabold text-sm shadow-md transition-all duration-200',
-                    'flex items-center justify-center gap-2',
-                    'btn-tendaku-primary hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0' => $canSubmit,
-                    'bg-wheat-200 text-darkbrown-400 cursor-not-allowed opacity-60' => !$canSubmit,
-                ])
-                @disabled(!$canSubmit)
-            >
-                <span wire:loading.remove wire:target="{{ $submitAction }}" class="flex items-center gap-2">
-                    @if($this->totalDays <= 0)
-                        <i data-lucide="calendar" class="w-4 h-4"></i>
-                        <span>Pilih Tanggal Dahulu</span>
-                    @elseif($this->availableStock < $this->quantity)
-                        <i data-lucide="alert-circle" class="w-4 h-4"></i>
-                        <span>Stok Tidak Mencukupi</span>
-                    @elseif($isGuest)
-                        <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
-                        <span>Checkout Sekarang</span>
+
+            {{-- Gradasi gelap di atas foto supaya teks header terbaca --}}
+            <div
+                class="pointer-events-none absolute inset-x-0 top-0 h-24 sm:h-32 bg-gradient-to-b from-darkbrown-900/80 via-darkbrown-900/30 to-transparent"
+                aria-hidden="true"
+            ></div>
+
+            {{-- Header toko: identitas + lokasi di kiri, tombol pill di kanan --}}
+            <div class="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3.5 sm:p-4">
+                <div class="flex min-w-0 items-center gap-3 text-white">
+                    @if(! empty($vendor->logo_url))
+                        <img
+                            src="{{ $vendor->logo_url }}"
+                            alt="{{ $vendorName }}"
+                            class="h-11 w-11 shrink-0 rounded-2xl border-2 border-white/80 bg-white object-cover"
+                        />
                     @else
-                        <i data-lucide="shopping-cart" class="w-4 h-4"></i>
-                        <span>Masukkan ke Keranjang</span>
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-white/80 bg-gradient-to-br from-avocado-600 to-avocado-800 text-sm font-extrabold">
+                            {{ strtoupper(substr($vendorName, 0, 2)) }}
+                        </div>
                     @endif
-                </span>
 
-                <span wire:loading wire:target="{{ $submitAction }}" class="flex items-center gap-2">
-                    <svg class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                    </svg>
-                    {{ $isGuest ? 'Menyiapkan checkout...' : 'Menambahkan...' }}
-                </span>
-            </button>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <p class="min-w-0 truncate text-sm font-extrabold leading-tight drop-shadow">
+                                {{ $vendorName }}
+                            </p>
 
-            @if($isGuest)
-                <p class="text-[11px] leading-relaxed text-darkbrown-500 text-center">
-                    Langsung checkout tanpa akun. Isi nama, nomor WhatsApp, dan nomor KTP di halaman berikutnya.
-                </p>
-            @endif
-        </form>
+                            <span class="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold backdrop-blur">
+                                Official
+                            </span>
+                        </div>
 
-        {{-- Tombol Lanjut ke Checkout (khusus anggota, muncul jika produk ini sudah ada di keranjang) --}}
-        @if($inCart && ! $isGuest)
-            <div class="mt-3 p-3.5 rounded-xl bg-avocado-50 border border-avocado-200 flex flex-col gap-2">
-                <p class="text-xs font-semibold text-avocado-900 flex items-center gap-1.5">
-                    <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
-                    Produk ini sudah ada di keranjangmu!
-                </p>
-                <button
-                    type="button"
-                    wire:click="proceedToBooking"
-                    wire:loading.attr="disabled"
-                    class="btn-tendaku-primary w-full py-2.5 px-4 rounded-xl text-xs font-bold text-center inline-flex items-center justify-center gap-1.5 shadow-md hover:shadow-lg transition-all"
-                >
-                    <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
-                    <span>Lanjut ke Checkout</span>
-                </button>
+                        <p class="mt-0.5 flex items-center gap-1 text-xs text-white/90">
+                            <i data-lucide="map-pin" class="h-3 w-3 shrink-0"></i>
+                            <span class="truncate">{{ $vendor->city ?: 'Kota Penyedia' }}</span>
+                        </p>
+                    </div>
+                </div>
+
+                @auth
+                    <a href="{{ $storeUrl }}" class="{{ $visitStorePillClass }}">
+                        <i data-lucide="store" class="h-3.5 w-3.5"></i>
+                        <span>Kunjungi Toko</span>
+                    </a>
+                @else
+                    <button
+                        type="button"
+                        @click="$dispatch('open-guest-store-modal')"
+                        class="{{ $visitStorePillClass }}"
+                    >
+                        <i data-lucide="store" class="h-3.5 w-3.5"></i>
+                        <span>Kunjungi Toko</span>
+                    </button>
+                @endauth
             </div>
         @endif
+        </x-photo-carousel>
+    </div>
 
-        {{-- TRUST BADGES --}}
-        <div class="pt-4 border-t border-wheat-200 space-y-2.5">
-            <div class="flex items-start gap-2.5 text-[11px] text-darkbrown-600">
-                <i data-lucide="credit-card" class="w-4 h-4 text-avocado-600 shrink-0 mt-0.5"></i>
-                <span>Cukup bawa <strong class="text-darkbrown-800">KTP Asli</strong> saat pickup barang di toko vendor.</span>
-            </div>
-            <div class="flex items-start gap-2.5 text-[11px] text-darkbrown-600">
-                <i data-lucide="shield-check" class="w-4 h-4 text-avocado-600 shrink-0 mt-0.5"></i>
-                <span>Transaksi aman tanpa biaya tersembunyi. Pembayaran lunas di awal.</span>
-            </div>
-            <div class="flex items-start gap-2.5 text-[11px] text-darkbrown-600">
-                <i data-lucide="sparkles" class="w-4 h-4 text-avocado-600 shrink-0 mt-0.5"></i>
-                <span>Unit steril, higienis & selalu diperiksa sebelum serah terima.</span>
+    {{-- Panel beli: nama, harga sewa, ketersediaan, jumlah, CTA --}}
+    <aside
+        id="booking-action-panel"
+        class="space-y-5 rounded-[2rem] border border-wheat-200/90 bg-gradient-to-br from-wheat-100 via-[#FDFBF7] to-sunglow-100 p-6 shadow-tendaku-sm sm:p-7 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-24"
+        aria-labelledby="ketersediaan-peralatan"
+    >
+        <div class="space-y-4">
+            <h1 class="font-display font-normal tracking-tight break-words text-3xl leading-[1.08] text-darkbrown-900 sm:text-4xl">
+                {{ $item->name }}
+            </h1>
+
+            <div>
+                <p class="text-xs font-bold uppercase tracking-widest text-darkbrown-500">
+                    Tarif Sewa Peralatan
+                </p>
+
+                <p class="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <span class="text-3xl font-extrabold tracking-tight text-darkbrown-900 sm:text-4xl">
+                        Rp {{ number_format($item->daily_rate, 0, ',', '.') }}
+                    </span>
+                    <span class="text-sm font-semibold text-darkbrown-500">/ hari</span>
+                </p>
             </div>
         </div>
 
+        <div class="space-y-5 rounded-3xl border border-wheat-200 bg-white p-5 shadow-tendaku-sm">
+            <div class="space-y-3">
+                <h2 id="ketersediaan-peralatan" class="{{ $sectionHeadingClass }}">
+                    Ketersediaan
+                </h2>
+
+                @include('livewire.customer.partials.availability-calendar', [
+                    'calendar' => $this->availabilityCalendar,
+                    'dateRange' => $dateRange,
+                    'embedded' => true,
+                ])
+
+                <div class="space-y-2">
+                    <label
+                        for="quantity"
+                        class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-darkbrown-800"
+                    >
+                        <i data-lucide="package" class="h-4 w-4 text-avocado-600"></i>
+                        <span>Jumlah Unit</span>
+                    </label>
+
+                    @if($this->availableStock > 0)
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                wire:click="$set('quantity', {{ max(1, $quantity - 1) }})"
+                                @disabled($quantity <= 1)
+                                class="{{ $stepperClass }}"
+                                title="Kurangi unit"
+                            >
+                                <i data-lucide="minus" class="h-4 w-4"></i>
+                            </button>
+
+                            <input
+                                type="number"
+                                id="quantity"
+                                wire:model.live="quantity"
+                                min="1"
+                                max="{{ max(1, $this->availableStock) }}"
+                                class="input-tendaku min-w-0 flex-1 rounded-full border-wheat-300 px-2 py-2 text-center text-sm font-bold"
+                                required
+                            />
+
+                            <button
+                                type="button"
+                                wire:click="$set('quantity', {{ $quantity + 1 }})"
+                                @disabled($quantity >= $this->availableStock)
+                                class="{{ $stepperClass }}"
+                                title="Tambah unit"
+                            >
+                                <i data-lucide="plus" class="h-4 w-4"></i>
+                            </button>
+                        </div>
+                    @else
+                        <div class="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+                            <i data-lucide="alert-triangle" class="h-4 w-4 shrink-0 text-red-500"></i>
+                            <span>
+                                {{ $this->availableStock === null
+                                    ? 'Ketersediaan belum dapat diperiksa. Periksa jadwal atau coba lagi.'
+                                    : 'Tidak tersedia pada periode ini. Silakan pilih jadwal lain.' }}
+                            </span>
+                        </div>
+                    @endif
+
+                    <x-stock-status :stock="$this->availableStock" />
+
+                    @error('quantity')
+                        <p class="flex items-center gap-1 text-xs font-semibold text-red-600">
+                            {{ $message }}
+                        </p>
+                    @enderror
+                </div>
+
+                <p class="text-xs leading-relaxed text-darkbrown-500">
+                    Stok mengikuti periode acuan dan belum merupakan reservasi.
+                </p>
+            </div>
+
+            {{-- Desktop saja. Di mobile/tablet semua aksi ada di sticky bar bawah layar. --}}
+            <div class="hidden space-y-3 lg:block lg:border-t lg:border-wheat-100 lg:pt-5">
+                {{-- Khusus anggota: muncul jika produk ini sudah ada di keranjang --}}
+                @if($inCart && ! $isGuest)
+                    <div class="flex flex-col gap-2 rounded-2xl border border-avocado-200 bg-avocado-50 p-3.5">
+                        <p class="flex items-center gap-1.5 text-xs font-semibold text-avocado-900">
+                            <i data-lucide="shopping-cart" class="h-3.5 w-3.5"></i>
+                            Produk ini sudah ada di keranjangmu!
+                        </p>
+
+                        <button
+                            type="button"
+                            wire:click="proceedToBooking"
+                            wire:loading.attr="disabled"
+                            class="btn-tendaku-primary inline-flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-center text-xs font-bold shadow-md transition-all hover:shadow-lg"
+                        >
+                            <i data-lucide="arrow-right-circle" class="h-4 w-4"></i>
+                            <span>Lanjut ke Checkout</span>
+                        </button>
+                    </div>
+                @endif
+
+                {{-- Desktop saja. Di mobile/tablet tombol ada di sticky bar bawah layar. --}}
+                <div class="hidden lg:block space-y-3">
+                    @include('livewire.customer.partials.product-booking-actions', [
+                        'idSuffix' => '',
+                    ])
+
+                    @if($isGuest)
+                        <p class="text-center text-xs leading-relaxed text-darkbrown-500">
+                            Langsung checkout tanpa akun. Isi jadwal sewa dan data diri di halaman Booking.
+                        </p>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    {{-- Detail: deskripsi, informasi, vendor, syarat & ketentuan --}}
+    <div class="space-y-6 lg:col-span-7 lg:col-start-1 lg:row-start-2">
+
+        <section
+            class="rounded-3xl border border-wheat-200/90 bg-white p-6 shadow-tendaku-sm"
+            aria-labelledby="deskripsi-peralatan"
+        >
+            <h2 id="deskripsi-peralatan" class="{{ $sectionHeadingClass }}">
+                Deskripsi Peralatan
+            </h2>
+
+            <p class="mt-3 text-sm leading-relaxed text-darkbrown-700">
+                {{ $item->description ?: 'Peralatan outdoor kualitas standar pendakian gunung, steril & siap pakai.' }}
+            </p>
+
+            <h2 id="informasi-peralatan" class="{{ $sectionHeadingClass }}">
+                Informasi Peralatan
+            </h2>
+
+            <dl class="mt-3 divide-y divide-wheat-100 text-sm">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 first:pt-0">
+                    <dt class="text-darkbrown-600">Kategori Alat</dt>
+                    <dd class="font-semibold text-darkbrown-900">{{ $categoryName }}</dd>
+                </div>
+
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                    <dt class="text-darkbrown-600">Kondisi Unit Fisik</dt>
+                    <dd class="font-semibold text-avocado-800">{{ $dominantCondition }}</dd>
+                </div>
+
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                    <dt class="text-darkbrown-600">Umur / Masa Pakai</dt>
+                    <dd class="font-semibold text-darkbrown-900">{{ $itemAge }}</dd>
+                </div>
+
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 last:pb-0">
+                    <dt class="text-darkbrown-600">Denda Keterlambatan</dt>
+                    <dd class="font-semibold text-red-700">
+                        Rp {{ number_format($item->late_fee_per_day, 0, ',', '.') }} / hari
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        {{-- Syarat dan Ketentuan --}}
+        <section
+            class="rounded-3xl border border-wheat-200/90 bg-white p-6 shadow-tendaku-sm"
+            x-data="{ open: false }"
+        >
+            <h2 class="{{ $sectionHeadingClass }}">
+                <button
+                    type="button"
+                    @click="open = !open"
+                    :aria-expanded="open"
+                    aria-controls="syarat-ketentuan"
+                    class="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-lg py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500"
+                >
+                    <span>Syarat dan Ketentuan</span>
+
+                    <span
+                        class="shrink-0 transition-transform duration-200"
+                        :class="{ 'rotate-180': open }"
+                    >
+                        <i data-lucide="chevron-down" class="h-5 w-5 text-darkbrown-500"></i>
+                    </span>
+                </button>
+            </h2>
+
+            <ul
+                id="syarat-ketentuan"
+                x-show="open"
+                x-cloak
+                class="mt-4 space-y-3 text-sm leading-relaxed text-darkbrown-600"
+            >
+                <li class="flex items-start gap-2.5">
+                    <i data-lucide="credit-card" class="mt-0.5 h-4 w-4 shrink-0 text-avocado-600"></i>
+                    <p>
+                        <span class="font-bold text-darkbrown-900">Jaminan KTP Asli.</span>
+                        Bawa <strong class="text-darkbrown-800">KTP Asli</strong> saat pickup barang di toko vendor.
+                    </p>
+                </li>
+
+                <li class="flex items-start gap-2.5">
+                    <i data-lucide="wallet" class="mt-0.5 h-4 w-4 shrink-0 text-avocado-600"></i>
+                    <p>
+                        <span class="font-bold text-darkbrown-900">Pembayaran.</span>
+                        Pembayaran dapat lunas di awal atau dp.
+                    </p>
+                </li>
+
+                <li class="flex items-start gap-2.5">
+                    <i data-lucide="shield-check" class="mt-0.5 h-4 w-4 shrink-0 text-avocado-600"></i>
+                    <p>
+                        <span class="font-bold text-darkbrown-900">Biaya.</span>
+                        Transaksi aman, tidak ada biaya tersembunyi.
+                    </p>
+                </li>
+
+                <li class="flex items-start gap-2.5">
+                    <i data-lucide="sparkles" class="mt-0.5 h-4 w-4 shrink-0 text-avocado-600"></i>
+                    <p>
+                        <span class="font-bold text-darkbrown-900">Kondisi Unit.</span>
+                        Unit steril dan diperiksa sebelum serah terima.
+                    </p>
+                </li>
+
+                <li class="flex items-start gap-2.5">
+                    <i data-lucide="calendar" class="mt-0.5 h-4 w-4 shrink-0 text-avocado-600"></i>
+                    <p>
+                        <span class="font-bold text-darkbrown-900">Jadwal &amp; Pengambilan.</span>
+                        Tanggal mulai sewa, durasi, dan metode serah terima dipilih di halaman
+                        <strong class="text-darkbrown-800">Booking</strong>.
+                    </p>
+                </li>
+            </ul>
+        </section>
+    </div>
+    {{-- Bar sewa tetap di layar kecil: harga + tombol checkout/keranjang --}}
+    <div class="fixed inset-x-0 bottom-0 z-30 border-t border-wheat-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(43,34,2,0.25)] backdrop-blur lg:hidden">
+        <div class="mx-auto flex max-w-7xl items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+                <p class="text-xs text-darkbrown-500">Tarif per hari</p>
+                <p class="truncate text-lg font-extrabold leading-tight text-darkbrown-900">
+                    Rp {{ number_format($item->daily_rate, 0, ',', '.') }}
+                </p>
+            </div>
+
+            <div class="ml-auto shrink-0">
+                @include('livewire.customer.partials.product-booking-actions', [
+                    'idSuffix' => '-sticky',
+                    'compact' => true,
+                ])
+            </div>
+        </div>
     </div>
 </div>

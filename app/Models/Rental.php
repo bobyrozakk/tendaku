@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Booking\RentalService;
 use App\Traits\BelongsToVendor;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +23,7 @@ class Rental extends Model
         'booking_code',
         'guest_name',
         'guest_phone',
+        'guest_access_token_hash',
         'guest_id_number',
         'pickup_date',
         'pickup_time',
@@ -30,6 +32,7 @@ class Rental extends Model
         'actual_return_date',
         'picked_up_at',
         'returned_at',
+        'return_reminder_sent_at',
         'completed_at',
         'cancelled_at',
         'cancel_reason',
@@ -60,6 +63,7 @@ class Rental extends Model
 
     protected $hidden = [
         'guest_id_number',
+        'guest_access_token_hash',
     ];
 
     protected function casts(): array
@@ -73,6 +77,7 @@ class Rental extends Model
 
             'picked_up_at' => 'datetime',
             'returned_at' => 'datetime',
+            'return_reminder_sent_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'ktp_received_at' => 'datetime',
@@ -207,5 +212,100 @@ class Rental extends Model
             - (float) $this->delivery_fee
             + (float) $this->discount_amount
         ));
+    }
+
+    /**
+     * Waktu jatuh tempo pengembalian barang gabungan return_date dan return_time.
+     */
+    public function returnDateTime(): Carbon
+    {
+        $dateStr = $this->return_date ? $this->return_date->format('Y-m-d') : now()->toDateString();
+        $timeStr = $this->return_time ?: '09:00:00';
+
+        return Carbon::parse("{$dateStr} {$timeStr}");
+    }
+
+    /**
+     * Waktu jadwal pengambilan barang gabungan pickup_date dan pickup_time.
+     */
+    public function lateReturnDays(): int
+    {
+        $actualReturnDate = $this->actual_return_date ?? $this->returned_at;
+
+        if (! $this->return_date || ! $actualReturnDate) {
+            return 0;
+        }
+
+        $contractReturnDate = $this->return_date->copy()->startOfDay();
+        $actualReturnDay = Carbon::parse($actualReturnDate)->startOfDay();
+
+        if (! $actualReturnDay->gt($contractReturnDate)) {
+            return 0;
+        }
+
+        return (int) $contractReturnDate->diffInDays($actualReturnDay);
+    }
+
+    public function pickupDateTime(): Carbon
+    {
+        $dateStr = $this->pickup_date ? $this->pickup_date->format('Y-m-d') : now()->toDateString();
+        $timeStr = $this->pickup_time ?: '09:00:00';
+
+        return Carbon::parse("{$dateStr} {$timeStr}");
+    }
+
+    /**
+     * Apakah jadwal pengambilan rental sudah terlambat / lewat batas waktu.
+     */
+    public function isPickupOverdue(): bool
+    {
+        return $this->status === 'confirmed' && $this->pickupDateTime()->isPast();
+    }
+
+    /**
+     * Apakah rental mengalami keterlambatan pengembalian:
+     * 1. Masih disewa ('picked_up') dan sudah melewati batas waktu pengembalian.
+     * 2. Sudah selesai / dikembalikan ('completed' / 'returned') dan pengembaliannya tercatat terlambat.
+     */
+    public function isLate(): bool
+    {
+        // Kasus 1: Masih disewa, belum dikembalikan, dan telah melewati batas waktu pengembalian
+        if ($this->status === 'picked_up') {
+            return $this->returnDateTime()->isPast();
+        }
+
+        // Kasus 2: Selesai / sudah dikembalikan, dan terbukti pengembaliannya terlambat
+        if (in_array($this->status, ['completed', 'returned'], true)) {
+            if ($this->lateReturnDays() > 0 || (float) $this->total_late_fee > 0) {
+                return true;
+            }
+
+            if ($this->relationLoaded('details')) {
+                return $this->details->contains(
+                    fn ($d) => (int) ($d->late_days ?? 0) > 0 || (float) ($d->late_fee ?? 0) > 0
+                );
+            }
+
+            return false;
+        }
+
+        // Status lainnya (pending, confirmed, cancelled, expired) tidak dianggap terlambat
+        return false;
+    }
+
+    /**
+     * Alamat email penerima pengingat rental.
+     */
+    public function customerEmail(): ?string
+    {
+        return $this->customer?->email;
+    }
+
+    /**
+     * Nama penerima pengingat rental.
+     */
+    public function customerName(): string
+    {
+        return $this->customer?->name ?? $this->guest_name ?? 'Pelanggan Tendaku';
     }
 }

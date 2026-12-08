@@ -5,10 +5,17 @@ namespace App\Services\Booking;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\Validator;
 
 class CartService
 {
     public const SESSION_KEY = 'booking_cart';
+
+    /**
+     * Pilihan "Sewa Sekarang" yang hanya berlaku untuk satu sesi checkout.
+     * Sengaja disimpan terpisah agar tidak menambah isi keranjang.
+     */
+    public const DIRECT_SESSION_KEY = 'direct_checkout_cart';
 
     /**
      * Ambil data keranjang saat ini.
@@ -48,8 +55,6 @@ class CartService
         $cart = $this->get($user);
 
         $newItemVendorId = (int) ($itemData['vendor_id'] ?? 0);
-        $masterItemId = (int) ($itemData['master_item_id'] ?? $itemData['product_id'] ?? 0);
-        $qtyToAdd = max(1, (int) ($itemData['qty'] ?? $itemData['quantity'] ?? 1));
 
         // Aturan PM & Bisnis: 1 keranjang sewa hanya boleh dari 1 vendor toko yang sama
         if ($cart !== null && ! empty($cart['vendor_id']) && (int) $cart['vendor_id'] !== $newItemVendorId) {
@@ -59,43 +64,18 @@ class CartService
             ];
         }
 
+        // Keranjang menjadi sumber pilihan utama setelah pengguna menambah item.
+        $this->clearDirect();
+
         if ($cart === null) {
-            $cart = [
-                'vendor_id' => $newItemVendorId,
-                'vendor_name' => $itemData['vendor_name'] ?? 'Vendor',
-                'pickup_date' => $itemData['pickup_date'] ?? now()->addDay()->toDateString(),
-                'return_date' => $itemData['return_date'] ?? now()->addDays(2)->toDateString(),
-                'pickup_time' => $itemData['pickup_time'] ?? '10:00',
-                'return_time' => $itemData['return_time'] ?? '16:00',
-                'duration_days' => max(1, (int) ($itemData['duration_days'] ?? $itemData['total_days'] ?? 1)),
-                'total_days' => max(1, (int) ($itemData['total_days'] ?? $itemData['duration_days'] ?? 1)),
-                'items' => [],
-            ];
+            $cart = $this->baseCart($itemData);
         }
 
-        $durationDays = max(1, (int) ($cart['total_days'] ?? 1));
-        $dailyRate = (int) ($itemData['daily_rate'] ?? 0);
-
-        if (isset($cart['items'][$masterItemId])) {
-            $existingQty = (int) ($cart['items'][$masterItemId]['qty'] ?? 1);
-            $newQty = $existingQty + $qtyToAdd;
-            $cart['items'][$masterItemId]['qty'] = $newQty;
-            $cart['items'][$masterItemId]['quantity'] = $newQty;
-            $cart['items'][$masterItemId]['total_price'] = $dailyRate * $newQty * $durationDays;
-        } else {
-            $cart['items'][$masterItemId] = [
-                'master_item_id' => $masterItemId,
-                'product_name' => $itemData['product_name'] ?? '',
-                'product_image' => $itemData['product_image'] ?? '',
-                'daily_rate' => $dailyRate,
-                'qty' => $qtyToAdd,
-                'quantity' => $qtyToAdd,
-                'category_name' => $itemData['category_name'] ?? '',
-                'duration_days' => $durationDays,
-                'total_price' => $dailyRate * $qtyToAdd * $durationDays,
-            ];
+        if (array_key_exists('pickup_date', $itemData) || array_key_exists('return_date', $itemData)) {
+            $cart = $this->withDates($cart, $itemData);
         }
 
+        $cart = $this->appendItem($cart, $itemData);
         $cart = $this->recalculateSummary($cart);
         $this->set($cart, $user);
 
@@ -104,6 +84,63 @@ class CartService
             'cart' => $cart,
             'total_count' => (int) ($cart['qty'] ?? 1),
         ];
+    }
+
+    /**
+     * Simpan pilihan "Sewa Sekarang" sebagai sesi checkout sekali pakai.
+     * Tidak disimpan ke keranjang maupun ke data user.
+     *
+     * @param  array<string, mixed>  $itemData
+     * @return array<string, mixed>
+     */
+    public function setDirect(array $itemData): array
+    {
+        $cart = $this->baseCart($itemData);
+
+        if (array_key_exists('pickup_date', $itemData) || array_key_exists('return_date', $itemData)) {
+            $cart = $this->withDates($cart, $itemData);
+        }
+
+        $cart = $this->recalculateSummary($this->appendItem($cart, $itemData));
+
+        Session::put(self::DIRECT_SESSION_KEY, $cart);
+
+        return $cart;
+    }
+
+    /**
+     * Ambil pilihan checkout langsung yang sedang aktif.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getDirect(): ?array
+    {
+        $cart = Session::get(self::DIRECT_SESSION_KEY);
+
+        if (! is_array($cart) || empty($cart['master_item_id'])) {
+            return null;
+        }
+
+        return $this->normalizeCart($cart);
+    }
+
+    /**
+     * Hapus pilihan checkout langsung tanpa menyentuh keranjang.
+     */
+    public function clearDirect(): void
+    {
+        Session::forget(self::DIRECT_SESSION_KEY);
+    }
+
+    /**
+     * Data yang dipakai halaman checkout: pilihan langsung bila ada,
+     * jika tidak memakai keranjang biasa.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function checkoutCart(?User $user = null): ?array
+    {
+        return $this->getDirect() ?? $this->get($user);
     }
 
     /**
@@ -135,6 +172,106 @@ class CartService
             $cart = $this->recalculateSummary($cart);
             $this->set($cart, $user);
         }
+    }
+
+    /**
+     * @param  array{pickup_date?: mixed, return_date?: mixed, pickup_time?: mixed, return_time?: mixed}  $dates
+     * @return array{pickup_date: string, return_date: string, pickup_time?: string, return_time?: string}
+     */
+    public function validateRentalDates(array $dates): array
+    {
+        return Validator::make($dates, [
+            'pickup_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'return_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:pickup_date'],
+            'pickup_time' => ['sometimes', 'date_format:H:i'],
+            'return_time' => ['sometimes', 'date_format:H:i'],
+        ], [
+            'pickup_date.required' => 'Pilih tanggal mulai sewa terlebih dahulu.',
+            'pickup_date.date_format' => 'Tanggal mulai sewa tidak valid.',
+            'pickup_date.after_or_equal' => 'Tanggal mulai sewa sudah lewat. Silakan pilih tanggal hari ini atau setelahnya.',
+            'return_date.required' => 'Pilih tanggal pengembalian terlebih dahulu.',
+            'return_date.date_format' => 'Tanggal pengembalian tidak valid.',
+            'return_date.after_or_equal' => 'Tanggal pengembalian tidak boleh sebelum tanggal mulai sewa.',
+        ])->validate();
+    }
+
+    /** @param array{pickup_date: string, return_date: string, pickup_time?: string, return_time?: string} $dates */
+    public function updateDates(array $dates, ?User $user = null): void
+    {
+        $cart = $this->get($user);
+        if ($cart !== null) {
+            $this->set($this->withDates($cart, $dates), $user);
+        }
+    }
+
+    /**
+     * Update tanggal pada konteks checkout yang sedang aktif.
+     *
+     * @param  array{pickup_date: string, return_date: string, pickup_time?: string, return_time?: string}  $dates
+     */
+    public function updateCheckoutDates(array $dates, ?User $user = null): void
+    {
+        $direct = $this->getDirect();
+
+        // Preview ongkir dipanggil berulang. Bila tanggal/jam sama dengan yang sudah
+        // tersimpan, lewati penulisan session + UPDATE users.cart (ke DB remote).
+        $current = $direct ?? $this->get($user);
+        if ($current !== null && $this->datesUnchanged($current, $dates)) {
+            return;
+        }
+
+        if ($direct !== null) {
+            Session::put(self::DIRECT_SESSION_KEY, $this->withDates($direct, $dates));
+
+            return;
+        }
+
+        $this->updateDates($dates, $user);
+    }
+
+    /**
+     * @param  array<string, mixed>  $cart
+     * @param  array<string, mixed>  $dates
+     */
+    private function datesUnchanged(array $cart, array $dates): bool
+    {
+        // Tanggal: Y-m-d (10 karakter). Jam: H:i (5 karakter, abaikan detik).
+        $lengths = ['pickup_date' => 10, 'return_date' => 10, 'pickup_time' => 5, 'return_time' => 5];
+
+        foreach ($lengths as $key => $length) {
+            if (! array_key_exists($key, $dates)) {
+                continue;
+            }
+
+            if (substr((string) ($cart[$key] ?? ''), 0, $length) !== substr((string) $dates[$key], 0, $length)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $cart
+     * @param  array<string, mixed>  $dates
+     * @return array<string, mixed>
+     */
+    private function withDates(array $cart, array $dates): array
+    {
+        $cart = array_replace($cart, $this->validateRentalDates($dates));
+        $days = app(RentalService::class)->calculateRentalDays(
+            $cart['pickup_date'], $cart['return_date'],
+            $cart['pickup_time'] ?? null, $cart['return_time'] ?? null,
+        );
+        $cart['duration_days'] = $days;
+        $cart['total_days'] = $days;
+        foreach ($cart['items'] as &$item) {
+            $item['duration_days'] = $days;
+            $item['total_price'] = (int) ($item['daily_rate'] ?? 0) * (int) ($item['qty'] ?? $item['quantity'] ?? 1) * $days;
+        }
+        unset($item);
+
+        return $cart;
     }
 
     /**
@@ -200,6 +337,7 @@ class CartService
     public function clear(?User $user = null): void
     {
         Session::forget(self::SESSION_KEY);
+        Session::forget(self::DIRECT_SESSION_KEY);
 
         $user ??= Auth::user();
 
@@ -215,6 +353,8 @@ class CartService
      */
     public function syncOnLogin(User $user): void
     {
+        $this->clearDirect();
+
         if (is_array($user->cart) && ! empty($user->cart['master_item_id'])) {
             Session::put(self::SESSION_KEY, $this->normalizeCart($user->cart));
         } else {
@@ -239,6 +379,67 @@ class CartService
         }
 
         Session::forget(self::SESSION_KEY);
+        $this->clearDirect();
+    }
+
+    /**
+     * Kerangka cart baru untuk satu vendor.
+     *
+     * @param  array<string, mixed>  $itemData
+     * @return array<string, mixed>
+     */
+    private function baseCart(array $itemData): array
+    {
+        return [
+            'vendor_id' => (int) ($itemData['vendor_id'] ?? 0),
+            'vendor_name' => $itemData['vendor_name'] ?? 'Vendor',
+            'pickup_date' => $itemData['pickup_date'] ?? now()->addDay()->toDateString(),
+            'return_date' => $itemData['return_date'] ?? now()->addDays(2)->toDateString(),
+            'pickup_time' => $itemData['pickup_time'] ?? '10:00',
+            'return_time' => $itemData['return_time'] ?? '16:00',
+            'duration_days' => max(1, (int) ($itemData['duration_days'] ?? $itemData['total_days'] ?? 1)),
+            'total_days' => max(1, (int) ($itemData['total_days'] ?? $itemData['duration_days'] ?? 1)),
+            'items' => [],
+        ];
+    }
+
+    /**
+     * Tambahkan satu item ke cart (tanpa menyimpannya).
+     *
+     * @param  array<string, mixed>  $cart
+     * @param  array<string, mixed>  $itemData
+     * @return array<string, mixed>
+     */
+    private function appendItem(array $cart, array $itemData): array
+    {
+        $masterItemId = (int) ($itemData['master_item_id'] ?? $itemData['product_id'] ?? 0);
+        $qtyToAdd = max(1, (int) ($itemData['qty'] ?? $itemData['quantity'] ?? 1));
+        $durationDays = max(1, (int) ($cart['total_days'] ?? 1));
+        $dailyRate = (int) ($itemData['daily_rate'] ?? 0);
+
+        if (isset($cart['items'][$masterItemId])) {
+            $existingQty = (int) ($cart['items'][$masterItemId]['qty'] ?? 1);
+            $newQty = $existingQty + $qtyToAdd;
+            $cart['items'][$masterItemId]['qty'] = $newQty;
+            $cart['items'][$masterItemId]['quantity'] = $newQty;
+            $cart['items'][$masterItemId]['total_price'] = $dailyRate * $newQty * $durationDays;
+
+            return $cart;
+        }
+
+        $cart['items'][$masterItemId] = [
+            'master_item_id' => $masterItemId,
+            'product_name' => $itemData['product_name'] ?? '',
+            'product_image' => $itemData['product_image'] ?? '',
+            'daily_rate' => $dailyRate,
+            'qty' => $qtyToAdd,
+            'quantity' => $qtyToAdd,
+            'category_name' => $itemData['category_name'] ?? '',
+            'duration_days' => $durationDays,
+            'total_price' => $dailyRate * $qtyToAdd * $durationDays,
+        ];
+
+        return $cart;
     }
 
     /**
