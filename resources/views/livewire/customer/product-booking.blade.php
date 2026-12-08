@@ -9,7 +9,11 @@
     $isGuest = auth()->guest();
     $canSubmit = $this->availableStock >= $this->quantity && $this->availableStock > 0;
 
-    $itemImages = $item->images->pluck('image_url')->filter()->values();
+    $itemImages = $item->images
+        ->sortByDesc('is_primary')
+        ->pluck('image_url')
+        ->filter()
+        ->values();
 
     if ($itemImages->isEmpty() && $item->image_url) {
         $itemImages = collect([$item->image_url]);

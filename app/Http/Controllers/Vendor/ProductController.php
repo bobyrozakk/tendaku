@@ -131,13 +131,17 @@ class ProductController extends Controller
             ]);
 
             $primaryImageUrl = null;
+            $requestedPrimary = (int) $request->input('primary_index', 0);
+            $primaryIndex = ($files !== [] && $requestedPrimary >= 0 && $requestedPrimary < count($files))
+                ? $requestedPrimary
+                : 0;
 
             foreach ($files as $index => $file) {
                 $path = app(ImageOptimizer::class)->store($file, 'products', 'public');
                 $storedPaths[] = $path;
                 $imageUrl = Storage::url($path);
 
-                $isPrimary = ($index === 0);
+                $isPrimary = ($index === $primaryIndex);
                 if ($isPrimary) {
                     $primaryImageUrl = $imageUrl;
                 }
@@ -250,13 +254,14 @@ class ProductController extends Controller
             }
 
             $currentMaxOrder = $product->images()->max('sort_order') ?? 0;
+            $createdImages = [];
 
-            foreach ($newFiles as $index => $file) {
+            foreach (array_values($newFiles) as $index => $file) {
                 $path = app(ImageOptimizer::class)->store($file, 'products', 'public');
                 $storedPaths[] = $path;
                 $imageUrl = Storage::url($path);
 
-                $product->images()->create([
+                $createdImages[] = $product->images()->create([
                     'image_path' => $path,
                     'image_url' => $imageUrl,
                     'is_primary' => false,
@@ -266,11 +271,27 @@ class ProductController extends Controller
 
             // 3. Pastikan ada tepat 1 foto utama jika produk memiliki foto
             $allImages = $product->images()->orderBy('sort_order')->orderBy('id')->get();
-            $primaryImage = $allImages->firstWhere('is_primary', true);
+            $desiredPrimary = null;
 
-            if (! $primaryImage && $allImages->isNotEmpty()) {
-                $primaryImage = $allImages->first();
-                $primaryImage->update(['is_primary' => true]);
+            if ($request->filled('primary_new_index')) {
+                $newIdx = (int) $request->input('primary_new_index');
+                $desiredPrimary = $createdImages[$newIdx] ?? null;
+            } elseif ($request->filled('primary_image_id')) {
+                $desiredId = (int) $request->input('primary_image_id');
+                $desiredPrimary = $allImages->firstWhere('id', $desiredId);
+            }
+
+            $primaryImage = $desiredPrimary ?? $allImages->firstWhere('is_primary', true) ?? $allImages->first();
+
+            if ($primaryImage) {
+                $product->images()
+                    ->where('id', '!=', $primaryImage->id)
+                    ->where('is_primary', true)
+                    ->update(['is_primary' => false]);
+
+                if (! $primaryImage->is_primary) {
+                    $primaryImage->update(['is_primary' => true]);
+                }
             }
 
             $imageUrl = $primaryImage?->image_url;

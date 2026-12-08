@@ -103,6 +103,7 @@
                 <!-- Upload Foto Produk (Maksimal 5 Foto) -->
                 <div x-data="{
                     files: [],
+                    primaryIndex: 0,
                     maxFiles: 5,
                     errorMessage: null,
                     isDragging: false,
@@ -143,6 +144,10 @@
                             });
                         }
 
+                        if (this.primaryIndex >= this.files.length) {
+                            this.primaryIndex = 0;
+                        }
+
                         this.syncInputFiles();
                     },
                     removeFile(index) {
@@ -150,6 +155,11 @@
                             URL.revokeObjectURL(this.files[index].url);
                         }
                         this.files.splice(index, 1);
+                        if (this.files.length === 0 || index === this.primaryIndex) {
+                            this.primaryIndex = 0;
+                        } else if (index < this.primaryIndex) {
+                            this.primaryIndex--;
+                        }
                         this.syncInputFiles();
                         if (this.files.length < this.maxFiles) {
                             this.errorMessage = null;
@@ -163,8 +173,8 @@
                 }" class="space-y-3">
                     <div class="flex items-center justify-between">
                         <div>
-                            <x-input-label for="images" value="Foto Produk (Maksimal 5 Foto)" class="font-bold text-xs text-darkbrown-800" />
-                            <p class="text-[11px] text-darkbrown-500 mt-0.5">Unggah 1 hingga 5 foto. Foto pertama otomatis dijadikan foto utama katalog.</p>
+                            <x-input-label for="images-picker" value="Foto Produk (Maksimal 5 Foto)" class="font-bold text-xs text-darkbrown-800" />
+                            <p class="text-[11px] text-darkbrown-500 mt-0.5">Unggah 1 hingga 5 foto. Klik &ldquo;Jadikan Utama&rdquo; untuk memilih foto utama katalog.</p>
                         </div>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold transition"
                               :class="files.length >= maxFiles ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-wheat-200 text-darkbrown-800'"
@@ -173,35 +183,43 @@
                         </span>
                     </div>
 
-                    <!-- Hidden Multiple Input -->
-                    <input x-ref="fileInput" id="images" name="images[]" type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    <input type="hidden" name="primary_index" :value="primaryIndex">
+
+                    <!-- Picker Input (direset agar bisa memilih file bertahap) & Submit Input (tetap utuh sampai submit) -->
+                    <input x-ref="pickerInput" id="images-picker" type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                            class="sr-only"
                            @change="handleFiles($event.target.files); $event.target.value = '';">
+                    <input x-ref="fileInput" id="images" name="images[]" type="file" multiple
+                           class="sr-only" tabindex="-1" aria-hidden="true">
 
                     <!-- Alert Validasi Frontend -->
                     <template x-if="errorMessage">
-                        <div class="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start justify-between gap-2 text-xs text-red-700">
+                        <div role="alert" class="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start justify-between gap-2 text-xs text-red-700">
                             <div class="flex items-center gap-2">
                                 <svg class="w-4 h-4 text-red-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
                                 </svg>
                                 <span x-text="errorMessage"></span>
                             </div>
-                            <button type="button" @click="errorMessage = null" class="text-red-500 hover:text-red-800 font-bold">&times;</button>
+                            <button type="button" @click="errorMessage = null" class="text-red-500 hover:text-red-800 font-bold" aria-label="Tutup peringatan">&times;</button>
                         </div>
                     </template>
 
                     <!-- Dropzone Area (Aktif jika foto < 5) -->
                     <div x-show="files.length < maxFiles"
+                         role="button"
+                         tabindex="0"
                          @dragover.prevent="isDragging = true"
                          @dragleave.prevent="isDragging = false"
                          @drop.prevent="isDragging = false; handleFiles($event.dataTransfer.files)"
-                         @click="$refs.fileInput.click()"
+                         @click="$refs.pickerInput.click()"
+                         @keydown.enter.prevent="$refs.pickerInput.click()"
+                         @keydown.space.prevent="$refs.pickerInput.click()"
                          :class="isDragging ? 'border-avocado-500 bg-avocado-50/50 scale-[1.005]' : 'border-wheat-300 hover:border-avocado-400 bg-wheat-50/50 hover:bg-wheat-50'"
-                         class="border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all duration-200">
+                         class="border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500">
                         <div class="flex flex-col items-center justify-center">
                             <div class="w-12 h-12 rounded-2xl bg-wheat-200/80 flex items-center justify-center text-darkbrown-700 mb-2">
-                                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                                 </svg>
                             </div>
@@ -218,21 +236,28 @@
                     <div x-show="files.length > 0" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 pt-2">
                         <template x-for="(item, index) in files" :key="index">
                             <div class="relative group aspect-square rounded-2xl overflow-hidden border-2 bg-white shadow-sm transition"
-                                 :class="index === 0 ? 'border-avocado-500 ring-2 ring-avocado-200' : 'border-wheat-200'">
+                                 :class="index === primaryIndex ? 'border-avocado-500 ring-2 ring-avocado-200' : 'border-wheat-200'">
                                 <img :src="item.url" :alt="item.name" class="w-full h-full object-cover">
 
-                                <!-- Badge Foto Utama -->
-                                <template x-if="index === 0">
+                                <!-- Badge / Pilih Foto Utama -->
+                                <template x-if="index === primaryIndex">
                                     <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-avocado-600 text-white shadow-sm">
                                         Foto Utama
                                     </span>
+                                </template>
+                                <template x-if="index !== primaryIndex">
+                                    <button type="button" @click.stop="primaryIndex = index"
+                                            class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/90 hover:bg-avocado-600 text-darkbrown-800 hover:text-white shadow-sm transition cursor-pointer">
+                                        Jadikan Utama
+                                    </button>
                                 </template>
 
                                 <!-- Tombol Hapus Foto -->
                                 <button type="button" @click.stop="removeFile(index)"
                                         title="Hapus foto ini"
+                                        aria-label="Hapus foto ini"
                                         class="absolute top-2 right-2 w-7 h-7 rounded-xl bg-white/90 hover:bg-red-600 text-darkbrown-700 hover:text-white shadow-md flex items-center justify-center transition">
-                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>
                                     </svg>
                                 </button>

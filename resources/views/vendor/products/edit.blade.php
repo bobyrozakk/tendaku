@@ -109,24 +109,69 @@
                     ])) }},
                     deletedIds: [],
                     newFiles: [],
+                    primaryTarget: null,
                     maxFiles: 5,
                     errorMessage: null,
                     isDragging: false,
+                    init() {
+                        const initialPrimary = this.existingImages.find(img => img.is_primary) || this.existingImages[0];
+                        if (initialPrimary) {
+                            this.primaryTarget = { type: 'existing', value: initialPrimary.id };
+                        }
+                    },
                     formatSize(bytes) {
                         if (bytes < 1024) return bytes + ' B';
                         if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
                         return (bytes / 1048576).toFixed(1) + ' MB';
                     },
+                    activeExisting() {
+                        return this.existingImages.filter(img => !this.deletedIds.includes(img.id));
+                    },
                     activeExistingCount() {
-                        return this.existingImages.filter(img => !this.deletedIds.includes(img.id)).length;
+                        return this.activeExisting().length;
                     },
                     totalCount() {
                         return this.activeExistingCount() + this.newFiles.length;
+                    },
+                    isPrimaryExisting(id) {
+                        return this.primaryTarget && this.primaryTarget.type === 'existing' && this.primaryTarget.value === id && !this.deletedIds.includes(id);
+                    },
+                    isPrimaryNew(idx) {
+                        return this.primaryTarget && this.primaryTarget.type === 'new' && this.primaryTarget.value === idx;
+                    },
+                    setPrimaryExisting(id) {
+                        if (!this.deletedIds.includes(id)) {
+                            this.primaryTarget = { type: 'existing', value: id };
+                        }
+                    },
+                    setPrimaryNew(idx) {
+                        if (this.newFiles[idx]) {
+                            this.primaryTarget = { type: 'new', value: idx };
+                        }
+                    },
+                    ensureValidPrimary() {
+                        if (this.primaryTarget?.type === 'existing' && !this.deletedIds.includes(this.primaryTarget.value)) {
+                            return;
+                        }
+                        if (this.primaryTarget?.type === 'new' && this.newFiles[this.primaryTarget.value]) {
+                            return;
+                        }
+                        const firstExisting = this.activeExisting()[0];
+                        if (firstExisting) {
+                            this.primaryTarget = { type: 'existing', value: firstExisting.id };
+                            return;
+                        }
+                        if (this.newFiles.length > 0) {
+                            this.primaryTarget = { type: 'new', value: 0 };
+                            return;
+                        }
+                        this.primaryTarget = null;
                     },
                     markForDeletion(id) {
                         if (!this.deletedIds.includes(id)) {
                             this.deletedIds.push(id);
                         }
+                        this.ensureValidPrimary();
                         this.errorMessage = null;
                     },
                     undoDeletion(id) {
@@ -135,6 +180,7 @@
                             return;
                         }
                         this.deletedIds = this.deletedIds.filter(item => item !== id);
+                        this.ensureValidPrimary();
                         this.errorMessage = null;
                     },
                     handleFiles(incomingFiles) {
@@ -169,6 +215,7 @@
                             });
                         }
 
+                        this.ensureValidPrimary();
                         this.syncInputFiles();
                     },
                     removeNewFile(index) {
@@ -176,6 +223,14 @@
                             URL.revokeObjectURL(this.newFiles[index].url);
                         }
                         this.newFiles.splice(index, 1);
+                        if (this.primaryTarget?.type === 'new') {
+                            if (index === this.primaryTarget.value) {
+                                this.primaryTarget = null;
+                            } else if (index < this.primaryTarget.value) {
+                                this.primaryTarget.value--;
+                            }
+                        }
+                        this.ensureValidPrimary();
                         this.syncInputFiles();
                         if (this.totalCount() < this.maxFiles) {
                             this.errorMessage = null;
@@ -189,8 +244,8 @@
                 }" class="space-y-4">
                     <div class="flex items-center justify-between">
                         <div>
-                            <x-input-label for="images" value="Foto Produk (Maksimal 5 Foto)" class="font-bold text-xs text-darkbrown-800" />
-                            <p class="text-[11px] text-darkbrown-500 mt-0.5">Kelola foto yang sudah ada atau unggah foto tambahan (maksimal total 5 foto).</p>
+                            <x-input-label for="images-picker" value="Foto Produk (Maksimal 5 Foto)" class="font-bold text-xs text-darkbrown-800" />
+                            <p class="text-[11px] text-darkbrown-500 mt-0.5">Kelola foto, pilih Foto Utama, atau unggah foto tambahan (maksimal total 5 foto).</p>
                         </div>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold transition"
                               :class="totalCount() >= maxFiles ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-wheat-200 text-darkbrown-800'"
@@ -199,26 +254,34 @@
                         </span>
                     </div>
 
-                    <!-- Hidden Inputs untuk Foto yang Dihapus -->
+                    <!-- Hidden Inputs untuk Foto yang Dihapus & Foto Utama -->
                     <template x-for="id in deletedIds" :key="id">
                         <input type="hidden" name="deleted_images[]" :value="id">
                     </template>
+                    <template x-if="primaryTarget && primaryTarget.type === 'existing'">
+                        <input type="hidden" name="primary_image_id" :value="primaryTarget.value">
+                    </template>
+                    <template x-if="primaryTarget && primaryTarget.type === 'new'">
+                        <input type="hidden" name="primary_new_index" :value="primaryTarget.value">
+                    </template>
 
-                    <!-- Hidden Multiple Input untuk Foto Baru -->
-                    <input x-ref="fileInput" id="images" name="images[]" type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    <!-- Picker Input (direset) & Submit Input (tetap utuh sampai submit) -->
+                    <input x-ref="pickerInput" id="images-picker" type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                            class="sr-only"
                            @change="handleFiles($event.target.files); $event.target.value = '';">
+                    <input x-ref="fileInput" id="images" name="images[]" type="file" multiple
+                           class="sr-only" tabindex="-1" aria-hidden="true">
 
                     <!-- Alert Validasi Frontend -->
                     <template x-if="errorMessage">
-                        <div class="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start justify-between gap-2 text-xs text-red-700">
+                        <div role="alert" class="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start justify-between gap-2 text-xs text-red-700">
                             <div class="flex items-center gap-2">
                                 <svg class="w-4 h-4 text-red-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
                                 </svg>
                                 <span x-text="errorMessage"></span>
                             </div>
-                            <button type="button" @click="errorMessage = null" class="text-red-500 hover:text-red-800 font-bold">&times;</button>
+                            <button type="button" @click="errorMessage = null" class="text-red-500 hover:text-red-800 font-bold" aria-label="Tutup peringatan">&times;</button>
                         </div>
                     </template>
 
@@ -230,27 +293,34 @@
                                 <div class="relative group aspect-square rounded-2xl overflow-hidden border-2 bg-white shadow-sm transition"
                                      :class="deletedIds.includes(img.id)
                                          ? 'border-red-300 opacity-40 grayscale'
-                                         : (idx === 0 && !deletedIds.includes(img.id) ? 'border-avocado-500 ring-2 ring-avocado-200' : 'border-wheat-200')">
+                                         : (isPrimaryExisting(img.id) ? 'border-avocado-500 ring-2 ring-avocado-200' : 'border-wheat-200')">
                                     <img :src="img.url" alt="Foto Produk" class="w-full h-full object-cover">
 
-                                    <!-- Status Badge -->
+                                    <!-- Status Badge / Pilih Utama -->
                                     <template x-if="deletedIds.includes(img.id)">
                                         <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-red-600 text-white shadow-sm">
                                             Akan Dihapus
                                         </span>
                                     </template>
-                                    <template x-if="!deletedIds.includes(img.id) && idx === 0">
+                                    <template x-if="!deletedIds.includes(img.id) && isPrimaryExisting(img.id)">
                                         <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-avocado-600 text-white shadow-sm">
                                             Foto Utama
                                         </span>
+                                    </template>
+                                    <template x-if="!deletedIds.includes(img.id) && !isPrimaryExisting(img.id)">
+                                        <button type="button" @click.stop="setPrimaryExisting(img.id)"
+                                                class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/90 hover:bg-avocado-600 text-darkbrown-800 hover:text-white shadow-sm transition cursor-pointer">
+                                            Jadikan Utama
+                                        </button>
                                     </template>
 
                                     <!-- Tombol Hapus / Batal Hapus -->
                                     <template x-if="!deletedIds.includes(img.id)">
                                         <button type="button" @click.stop="markForDeletion(img.id)"
                                                 title="Tandai untuk dihapus"
+                                                aria-label="Tandai untuk dihapus"
                                                 class="absolute top-2 right-2 w-7 h-7 rounded-xl bg-white/90 hover:bg-red-600 text-darkbrown-700 hover:text-white shadow-md flex items-center justify-center transition">
-                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                                             </svg>
                                         </button>
@@ -259,7 +329,7 @@
                                         <button type="button" @click.stop="undoDeletion(img.id)"
                                                 title="Batalkan penghapusan"
                                                 class="absolute inset-0 m-auto w-24 h-8 rounded-xl bg-darkbrown-900/90 hover:bg-darkbrown-900 text-white font-bold text-[11px] shadow-lg flex items-center justify-center gap-1 transition">
-                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
                                             </svg>
                                             <span>Batal</span>
@@ -270,18 +340,28 @@
 
                             <!-- Foto Baru yang Akan Diunggah -->
                             <template x-for="(item, newIdx) in newFiles" :key="newIdx">
-                                <div class="relative group aspect-square rounded-2xl overflow-hidden border-2 border-avocado-400 bg-white shadow-sm transition">
+                                <div class="relative group aspect-square rounded-2xl overflow-hidden border-2 bg-white shadow-sm transition"
+                                     :class="isPrimaryNew(newIdx) ? 'border-avocado-500 ring-2 ring-avocado-200' : 'border-avocado-400'">
                                     <img :src="item.url" :alt="item.name" class="w-full h-full object-cover">
 
-                                    <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-goldenrod-600 text-white shadow-sm">
-                                        Foto Baru
-                                    </span>
+                                    <template x-if="isPrimaryNew(newIdx)">
+                                        <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-avocado-600 text-white shadow-sm">
+                                            Foto Utama
+                                        </span>
+                                    </template>
+                                    <template x-if="!isPrimaryNew(newIdx)">
+                                        <button type="button" @click.stop="setPrimaryNew(newIdx)"
+                                                class="absolute top-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-goldenrod-600 hover:bg-avocado-600 text-white shadow-sm transition cursor-pointer">
+                                            Jadikan Utama
+                                        </button>
+                                    </template>
 
                                     <!-- Tombol Hapus Foto Baru -->
                                     <button type="button" @click.stop="removeNewFile(newIdx)"
                                             title="Batalkan unggahan foto ini"
+                                            aria-label="Batalkan unggahan foto ini"
                                             class="absolute top-2 right-2 w-7 h-7 rounded-xl bg-white/90 hover:bg-red-600 text-darkbrown-700 hover:text-white shadow-md flex items-center justify-center transition">
-                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>
                                         </svg>
                                     </button>
@@ -298,15 +378,19 @@
 
                     <!-- Dropzone Tambah Foto Baru (Aktif jika total < 5) -->
                     <div x-show="totalCount() < maxFiles"
+                         role="button"
+                         tabindex="0"
                          @dragover.prevent="isDragging = true"
                          @dragleave.prevent="isDragging = false"
                          @drop.prevent="isDragging = false; handleFiles($event.dataTransfer.files)"
-                         @click="$refs.fileInput.click()"
+                         @click="$refs.pickerInput.click()"
+                         @keydown.enter.prevent="$refs.pickerInput.click()"
+                         @keydown.space.prevent="$refs.pickerInput.click()"
                          :class="isDragging ? 'border-avocado-500 bg-avocado-50/50 scale-[1.005]' : 'border-wheat-300 hover:border-avocado-400 bg-wheat-50/50 hover:bg-wheat-50'"
-                         class="border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-all duration-200">
+                         class="border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500">
                         <div class="flex flex-col items-center justify-center">
                             <div class="w-10 h-10 rounded-2xl bg-wheat-200/80 flex items-center justify-center text-darkbrown-700 mb-2">
-                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                                 </svg>
                             </div>

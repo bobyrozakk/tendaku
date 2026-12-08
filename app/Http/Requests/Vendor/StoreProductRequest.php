@@ -32,6 +32,7 @@ class StoreProductRequest extends FormRequest
             'images' => ['nullable', 'array', 'max:5'],
             'images.*' => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'primary_index' => ['nullable', 'integer', 'min:0', 'max:4'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

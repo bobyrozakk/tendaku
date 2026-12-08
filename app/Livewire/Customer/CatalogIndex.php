@@ -259,7 +259,8 @@ class CatalogIndex extends Component
         ))->map(fn (array $row): object => (object) $row);
 
         $itemsQuery = MasterItem::publicCatalog()
-            ->with(['category:id,name', 'vendor:id,name,slug', 'units:id,master_item_id,condition,purchase_date']);
+            ->with(['category:id,name', 'vendor:id,name,slug', 'units:id,master_item_id,condition,purchase_date'])
+            ->withCount('images');
 
         $trimmedSearch = trim($this->search);
         if ($trimmedSearch !== '') {

@@ -35,6 +35,8 @@ class UpdateProductRequest extends FormRequest
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
             'deleted_images' => ['nullable', 'array'],
             'deleted_images.*' => ['integer'],
+            'primary_image_id' => ['nullable', 'integer'],
+            'primary_new_index' => ['nullable', 'integer', 'min:0', 'max:4'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

@@ -403,4 +403,176 @@ class ProductMultiPhotoTest extends TestCase
         Storage::disk('public')->assertMissing('products/tenda_del_1.jpg');
         Storage::disk('public')->assertMissing('products/tenda_del_2.jpg');
     }
+
+    public function test_vendor_can_choose_primary_photo_index_when_creating_product(): void
+    {
+        $this->actingAs($this->owner);
+
+        $files = [
+            UploadedFile::fake()->image('tent_1.jpg', 400, 400),
+            UploadedFile::fake()->image('tent_2.jpg', 400, 400),
+            UploadedFile::fake()->image('tent_3.jpg', 400, 400),
+        ];
+
+        $response = $this->post(route('vendor.products.store'), [
+            'name' => 'Tenda Pilih Utama',
+            'category_id' => $this->category->id,
+            'daily_rate' => 75000,
+            'late_fee_per_day' => 25000,
+            'weight_kg' => 3.0,
+            'images' => $files,
+            'primary_index' => 2,
+            'is_active' => '1',
+        ]);
+
+        $response->assertRedirect(route('vendor.products.index'));
+
+        $product = MasterItem::where('slug', 'tenda-pilih-utama')->firstOrFail();
+        $images = $product->images()->get();
+
+        $this->assertCount(3, $images);
+        $this->assertFalse($images[0]->is_primary);
+        $this->assertFalse($images[1]->is_primary);
+        $this->assertTrue($images[2]->is_primary);
+        $this->assertSame($images[2]->image_url, $product->image_url);
+    }
+
+    public function test_vendor_can_switch_primary_photo_to_existing_or_new_photo_on_update(): void
+    {
+        $this->actingAs($this->owner);
+
+        $product = MasterItem::create([
+            'vendor_id' => $this->vendor->id,
+            'category_id' => $this->category->id,
+            'name' => 'Kompor Portable',
+            'slug' => 'kompor-portable',
+            'daily_rate' => 20000,
+            'late_fee_per_day' => 5000,
+            'weight_kg' => 0.8,
+            'image_url' => '/storage/products/k_1.jpg',
+            'is_active' => true,
+        ]);
+
+        $img1 = $product->images()->create([
+            'image_path' => 'products/k_1.jpg',
+            'image_url' => '/storage/products/k_1.jpg',
+            'is_primary' => true,
+            'sort_order' => 1,
+        ]);
+        $img2 = $product->images()->create([
+            'image_path' => 'products/k_2.jpg',
+            'image_url' => '/storage/products/k_2.jpg',
+            'is_primary' => false,
+            'sort_order' => 2,
+        ]);
+
+        // 1. Pindah foto utama ke img2
+        $this->put(route('vendor.products.update', $product), [
+            'name' => 'Kompor Portable',
+            'category_id' => $this->category->id,
+            'daily_rate' => 20000,
+            'late_fee_per_day' => 5000,
+            'weight_kg' => 0.8,
+            'primary_image_id' => $img2->id,
+            'is_active' => '1',
+        ])->assertRedirect(route('vendor.products.index'));
+
+        $this->assertFalse($img1->fresh()->is_primary);
+        $this->assertTrue($img2->fresh()->is_primary);
+        $this->assertSame('/storage/products/k_2.jpg', $product->fresh()->image_url);
+
+        // 2. Unggah foto baru dan jadikan foto baru tersebut sebagai utama
+        $newFile = UploadedFile::fake()->image('k_new.jpg', 400, 400);
+        $this->put(route('vendor.products.update', $product), [
+            'name' => 'Kompor Portable',
+            'category_id' => $this->category->id,
+            'daily_rate' => 20000,
+            'late_fee_per_day' => 5000,
+            'weight_kg' => 0.8,
+            'images' => [$newFile],
+            'primary_new_index' => 0,
+            'is_active' => '1',
+        ])->assertRedirect(route('vendor.products.index'));
+
+        $product->refresh();
+        $newest = $product->images()->reorder('id', 'desc')->firstOrFail();
+
+        $this->assertFalse($img2->fresh()->is_primary);
+        $this->assertTrue($newest->is_primary);
+        $this->assertSame($newest->image_url, $product->image_url);
+    }
+
+    public function test_customer_product_detail_renders_primary_photo_first_with_carousel_arrows_and_thumbnails(): void
+    {
+        $product = MasterItem::create([
+            'vendor_id' => $this->vendor->id,
+            'category_id' => $this->category->id,
+            'name' => 'Tenda Carousel Primary First',
+            'slug' => 'tenda-carousel-primary-first',
+            'daily_rate' => 85000,
+            'late_fee_per_day' => 20000,
+            'image_url' => '/storage/products/slide_utama.jpg',
+            'is_active' => true,
+        ]);
+
+        $product->images()->createMany([
+            ['image_path' => 'products/slide_kedua.jpg', 'image_url' => '/storage/products/slide_kedua.jpg', 'is_primary' => false, 'sort_order' => 1],
+            ['image_path' => 'products/slide_ketiga.jpg', 'image_url' => '/storage/products/slide_ketiga.jpg', 'is_primary' => false, 'sort_order' => 2],
+            ['image_path' => 'products/slide_utama.jpg', 'image_url' => '/storage/products/slide_utama.jpg', 'is_primary' => true, 'sort_order' => 3],
+        ]);
+
+        $response = $this->get(route('customer.product.show', $product->id));
+
+        $response->assertOk()
+            ->assertSee('Foto sebelumnya')
+            ->assertSee('Foto berikutnya')
+            ->assertSee('Pilih foto 1 dari 3')
+            ->assertSee('Pilih foto 3 dari 3')
+            ->assertSeeInOrder([
+                '/storage/products/slide_utama.jpg',
+                '/storage/products/slide_kedua.jpg',
+                '/storage/products/slide_ketiga.jpg',
+            ]);
+    }
+
+    public function test_customer_catalog_shows_photo_count_badge_only_when_multiple_photos_exist(): void
+    {
+        $multi = MasterItem::create([
+            'vendor_id' => $this->vendor->id,
+            'category_id' => $this->category->id,
+            'name' => 'Produk Banyak Foto',
+            'slug' => 'produk-banyak-foto',
+            'daily_rate' => 50000,
+            'late_fee_per_day' => 10000,
+            'image_url' => '/storage/products/m_1.jpg',
+            'is_active' => true,
+        ]);
+        $multi->images()->createMany([
+            ['image_path' => 'products/m_1.jpg', 'image_url' => '/storage/products/m_1.jpg', 'is_primary' => true, 'sort_order' => 1],
+            ['image_path' => 'products/m_2.jpg', 'image_url' => '/storage/products/m_2.jpg', 'is_primary' => false, 'sort_order' => 2],
+            ['image_path' => 'products/m_3.jpg', 'image_url' => '/storage/products/m_3.jpg', 'is_primary' => false, 'sort_order' => 3],
+        ]);
+
+        $single = MasterItem::create([
+            'vendor_id' => $this->vendor->id,
+            'category_id' => $this->category->id,
+            'name' => 'Produk Satu Foto',
+            'slug' => 'produk-satu-foto',
+            'daily_rate' => 30000,
+            'late_fee_per_day' => 10000,
+            'image_url' => '/storage/products/s_1.jpg',
+            'is_active' => true,
+        ]);
+        $single->images()->create([
+            'image_path' => 'products/s_1.jpg',
+            'image_url' => '/storage/products/s_1.jpg',
+            'is_primary' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->get(route('customer.catalog.index'))
+            ->assertOk()
+            ->assertSee('3 foto')
+            ->assertDontSee('1 foto');
+    }
 }

@@ -4,6 +4,7 @@
     $unitCount = $dateStockMap[$item->id] ?? null;
     $detailUrl = route('customer.product.show', ['id' => $item->id] + ($dateRange ?? ['start_date' => $startDate, 'end_date' => $endDate]));
     $img = $item->image_url ?: 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?auto=format&fit=crop&w=800&q=80';
+    $photoCount = (int) ($item->images_count ?? 0);
     $vendorName = $item->vendor?->name ?? 'Tendaku Vendor';
 @endphp
 
@@ -29,6 +30,15 @@
         />
 
         <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-darkbrown-900/50 via-darkbrown-900/0 to-transparent" aria-hidden="true"></div>
+
+        @if ($photoCount > 1)
+            <span class="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-darkbrown-900/75 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm backdrop-blur-sm">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span>{{ $photoCount }} foto</span>
+            </span>
+        @endif
 
         <div class="pointer-events-none absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
             <x-stock-status :stock="$unitCount" size="sm" class="shadow-sm" />

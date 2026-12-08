@@ -36,7 +36,7 @@
             <div class="lg:col-span-4"
                  @php
                      $allImages = $product->images->isNotEmpty()
-                         ? $product->images
+                         ? $product->images->sortByDesc('is_primary')->values()
                          : ($product->image_url ? collect([(object)['id' => 0, 'image_url' => $product->image_url, 'is_primary' => true]]) : collect());
                      $defaultActive = $product->primaryImage?->image_url ?? $product->image_url ?? ($allImages->first()->image_url ?? '');
                  @endphp

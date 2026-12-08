@@ -26,6 +26,11 @@
     role="region"
     aria-roledescription="carousel"
     aria-label="Foto {{ $alt }}"
+    @if ($count > 1)
+    tabindex="0"
+    @keydown.arrow-left.prevent="go(index - 1)"
+    @keydown.arrow-right.prevent="go(index + 1)"
+    @endif
     @if ($count > 0)
     x-data="{
         images: @js($slides),
@@ -63,11 +68,14 @@
             clearTimeout(this.lockTimer);
             this.lockTimer = setTimeout(() => { this.lock = false; }, 650);
             const track = this.$refs.track;
-            track.scrollTo({ left: this.index * track.clientWidth, behavior: this.reduced ? 'auto' : 'smooth' });
+            if (track && track.clientWidth > 0) {
+                track.scrollTo({ left: this.index * track.clientWidth, behavior: this.reduced ? 'auto' : 'smooth' });
+            }
         },
         onScroll() {
             if (this.lock) return;
             const track = this.$refs.track;
+            if (!track || track.clientWidth <= 0) return;
             const i = Math.round(track.scrollLeft / track.clientWidth);
             if (i !== this.index && i >= 0 && i < this.images.length) {
                 this.index = i;
@@ -88,7 +96,7 @@
     @focusin="paused = true"
     @focusout="paused = false"
     @endif
-    {{ $attributes }}
+    {{ $attributes->merge(['class' => 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500 rounded-[2rem]']) }}
 >
     <div class="rounded-[2rem] border border-wheat-200/90 bg-white p-2.5 shadow-tendaku-sm">
         <div class="relative aspect-[4/3] overflow-hidden rounded-3xl bg-gradient-to-br from-wheat-100 to-sunglow-100">
@@ -125,8 +133,38 @@
             {{-- Overlay dari halaman (header toko, label paket, dll) --}}
             {{ $slot }}
 
-            {{-- Garis durasi: menyatu dengan foto, warna bening. Klik segmen untuk lompat ke foto itu --}}
             @if ($count > 1)
+                {{-- Tombol geser Kiri/Kanan untuk desktop & keyboard/pointer --}}
+                <button
+                    type="button"
+                    @click="go(index - 1)"
+                    aria-label="Foto sebelumnya"
+                    class="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/60 bg-white/90 text-darkbrown-900 shadow-md backdrop-blur transition hover:bg-white hover:text-avocado-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500 active:scale-95"
+                >
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7" />
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    @click="go(index + 1)"
+                    aria-label="Foto berikutnya"
+                    class="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/60 bg-white/90 text-darkbrown-900 shadow-md backdrop-blur transition hover:bg-white hover:text-avocado-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500 active:scale-95"
+                >
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7" />
+                    </svg>
+                </button>
+
+                {{-- Indikator posisi foto (mis. 1 / 5) --}}
+                <div
+                    aria-live="polite"
+                    class="pointer-events-none absolute bottom-5 right-4 z-20 rounded-full bg-darkbrown-900/75 px-2.5 py-1 text-xs font-bold text-white shadow-sm backdrop-blur-sm"
+                >
+                    <span x-text="index + 1">1</span> / {{ $count }}
+                </div>
+
+                {{-- Garis durasi: menyatu dengan foto, warna bening. Klik segmen untuk lompat ke foto itu --}}
                 <div class="absolute z-20 flex gap-1.5" style="left:1rem;right:1rem;bottom:0" role="group" aria-label="Pilih foto">
                     <template x-for="(img, i) in images" :key="i">
                         <button
@@ -145,4 +183,30 @@
             @endif
         </div>
     </div>
+
+    {{-- Deretan thumbnail di bawah foto utama --}}
+    @if ($count > 1)
+        <div class="mt-2.5 grid grid-cols-5 gap-2 sm:gap-2.5" role="group" aria-label="Thumbnail foto {{ $alt }}">
+            @foreach ($slides as $i => $src)
+                <button
+                    type="button"
+                    @click="go({{ $i }})"
+                    aria-label="Pilih foto {{ $i + 1 }} dari {{ $count }}"
+                    :aria-current="index === {{ $i }} ? 'true' : 'false'"
+                    :class="index === {{ $i }}
+                        ? 'border-avocado-600 ring-2 ring-avocado-500/30 opacity-100'
+                        : 'border-wheat-200 opacity-75 hover:opacity-100 hover:border-avocado-400'"
+                    class="relative aspect-square cursor-pointer overflow-hidden rounded-xl border-2 bg-wheat-50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-avocado-500 focus-visible:ring-offset-1 sm:rounded-2xl"
+                >
+                    <img
+                        src="{{ $src }}"
+                        alt="{{ $alt }} - thumbnail {{ $i + 1 }}"
+                        loading="lazy"
+                        decoding="async"
+                        class="h-full w-full object-cover"
+                    />
+                </button>
+            @endforeach
+        </div>
+    @endif
 </div>
