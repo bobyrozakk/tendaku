@@ -348,7 +348,7 @@
                                                     <div>
                                                         <div class="flex items-center justify-between mb-2">
                                                             <label class="text-xs font-bold text-darkbrown-800 flex items-center gap-1.5">
-<<<<<<< Updated upstream
+
                                                                 <span>Denda Kerusakan / Ganti Rugi</span>
                                                                 <span x-show="cond === 'damaged' || cond === 'lost'"
                                                                       x-cloak

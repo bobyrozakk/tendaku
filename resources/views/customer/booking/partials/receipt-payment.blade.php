@@ -24,8 +24,6 @@
         <span>Rp {{ number_format($totalFine ?? 0, 0, ',', '.') }}</span>
     </div>
 
-<<<<<<< Updated upstream
-=======
     <div class="receipt-row">
         <span>Total Denda</span>
         <span>Rp {{ number_format($totalFine ?? 0, 0, ',', '.') }}</span>
