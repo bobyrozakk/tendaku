@@ -816,8 +816,10 @@
 
     {{-- MODAL STRUK BUKTI PENGEMBALIAN BARANG & KTP --}}
     @if($showReceiptModal && $receiptData)
-        <div class="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-darkbrown-950/70 backdrop-blur-sm animate-fade-in">
-            <div class="bg-white w-full max-w-sm rounded-3xl border border-wheat-300 shadow-2xl p-6 space-y-4">
+        <div class="fixed inset-0 z-50 overflow-y-auto flex items-start sm:items-center justify-center p-4 bg-darkbrown-950/70 backdrop-blur-sm animate-fade-in"
+             style="z-index: 130;">
+            <div class="bg-white w-full max-w-sm rounded-3xl border border-wheat-300 shadow-2xl p-6 space-y-4 my-auto overflow-y-auto"
+                 style="max-height: 90vh; overflow-y: auto;">
                 <div class="text-center pb-3 border-b border-dashed border-wheat-300">
                     <h3 class="font-black text-lg text-darkbrown-900 tracking-tight">{{ $receiptData['vendor_name'] }}</h3>
                     <p class="text-[10px] text-darkbrown-500">{{ $receiptData['vendor_address'] }}</p>
