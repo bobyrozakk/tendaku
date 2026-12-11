@@ -41,15 +41,7 @@
                     size="lg"
                     label="Pilih kategori"
                     placeholder="Semua Kategori"
-                    :options="[
-                        '' => 'Semua Kategori',
-                        '1' => 'Tenda & Flysheet',
-                        '2' => 'Sleeping Bag & Matras',
-                        '3' => 'Masak & Nesting',
-                        '4' => 'Carrier & Ransel',
-                        '5' => 'Lampu & Headlamp',
-                        '6' => 'Meja & Kursi Lipat',
-                    ]"
+                    :options="['' => 'Semua Kategori'] + $categoryOptions"
                 />
             </div>
             <button type="submit"

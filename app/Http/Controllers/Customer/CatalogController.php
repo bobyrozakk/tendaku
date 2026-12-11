@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Customer;
 
 use App\Enums\RentalStatus;
 use App\Http\Controllers\Controller;
+use App\Models\ItemCategory;
 use App\Models\MasterItem;
 use App\Models\RentalDetail;
 use App\Services\Booking\CatalogAvailability;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class CatalogController extends Controller
@@ -55,7 +58,35 @@ class CatalogController extends Controller
             return view('landing.sections.partials.bestsellers-results', compact('popularItems', 'dateRange', 'dateStockMap'));
         }
 
-        return view('welcome', compact('popularItems', 'dateRange', 'dateStockMap'));
+        $categoryImage = MasterItem::query()
+            ->publicCatalog()
+            ->select('image_url')
+            ->whereColumn('category_id', 'item_categories.id')
+            ->whereNotNull('image_url')
+            ->where('image_url', '!=', '')
+            ->orderByDesc('id')
+            ->limit(1);
+
+        $availableCategories = ItemCategory::query()
+            ->addSelect(['image_url' => $categoryImage])
+            ->withCount(['items' => fn (Builder $query) => $query->publicCatalog()])
+            ->whereHas('items', fn (Builder $query) => $query->publicCatalog())
+            ->orderByDesc('items_count')
+            ->orderBy('name')
+            ->get()
+            ->unique(fn (ItemCategory $category): string => Str::lower(trim($category->name)))
+            ->values();
+
+        $landingCategories = $availableCategories->take(6);
+        $categoryOptions = $availableCategories->pluck('name', 'id')->all();
+
+        return view('welcome', compact(
+            'popularItems',
+            'dateRange',
+            'dateStockMap',
+            'landingCategories',
+            'categoryOptions',
+        ));
     }
 
     /**
