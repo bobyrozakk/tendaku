@@ -21,8 +21,51 @@
 
     <div class="max-w-3xl">
         <x-card class="bg-white">
-            <form method="POST" action="{{ route('vendor.products.store') }}" enctype="multipart/form-data" class="space-y-6">
+            <form method="POST" action="{{ route('vendor.products.store') }}" enctype="multipart/form-data" class="space-y-6"
+                  x-data="formDraft({
+                      key: 'vendor-product-create-{{ auth()->id() }}-{{ auth()->user()->vendor_id ?? 0 }}',
+                      fields: ['name', 'category_id', 'is_active', 'daily_rate', 'late_fee_per_day', 'weight_kg', 'description'],
+                      hasErrors: @js($errors->any()),
+                  })">
                 @csrf
+
+                <!-- Banner Draft Tersimpan Otomatis -->
+                <div x-show="draftAvailable" x-cloak role="status"
+                     class="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                            <i data-lucide="history" class="h-4 w-4" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <p class="text-xs font-extrabold text-amber-900">Draft isian ditemukan</p>
+                            <p class="mt-0.5 text-[11px] leading-relaxed text-amber-800">
+                                Anda pernah mengisi form ini pada <span class="font-bold" x-text="draftSavedLabel || 'sebelumnya'"></span>.
+                                Lanjutkan agar tidak mengetik ulang. Foto yang sudah dipilih perlu dipilih ulang.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <button type="button" @click="restoreDraft()"
+                                class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-avocado-600 px-3.5 text-[11px] font-bold text-white transition hover:bg-avocado-700 sm:min-h-[36px]">
+                            <i data-lucide="rotate-ccw" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                            Lanjutkan Draft
+                        </button>
+                        <button type="button" @click="discardDraft()"
+                                class="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 sm:min-h-[36px]">
+                            <i data-lucide="trash-2" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                            Buang
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Status Autosave -->
+                <div class="flex min-h-[18px] items-center justify-end" aria-live="polite">
+                    <p x-show="draftSavedAt && !draftAvailable" x-cloak
+                       class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-avocado-700">
+                        <i data-lucide="check-circle-2" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                        <span x-text="'Draft tersimpan otomatis pukul ' + draftSavedLabel"></span>
+                    </p>
+                </div>
 
                 <!-- Nama Produk -->
                 <div>
