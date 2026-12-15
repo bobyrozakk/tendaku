@@ -116,6 +116,7 @@ export {
     Package,
     PackageCheck,
     PackageSearch,
+    Pencil,
     Phone,
     PhoneCall,
     Pin,

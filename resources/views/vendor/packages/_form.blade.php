@@ -152,9 +152,9 @@
                             <select :name="`items[${index}][master_item_id]`" x-model="row.master_item_id"
                                     class="w-full text-xs font-semibold bg-white border border-wheat-300 focus:border-avocado-500 focus:ring-avocado-500 rounded-xl py-2 px-3 text-darkbrown-800">
                                 <option value="">Pilih produk...</option>
-                                <template x-for="product in products" :key="product.id">
-                                    <option :value="product.id" x-text="`${product.name} — ${product.category}`"></option>
-                                </template>
+                                @foreach ($products as $product)
+                                    <option value="{{ $product->id }}">{{ $product->name }} — {{ $product->category->name ?? 'Tanpa Kategori' }}</option>
+                                @endforeach
                             </select>
                         </div>
 

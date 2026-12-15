@@ -290,7 +290,10 @@ class OwnerCampingPackageCrudTest extends TestCase
 
         $this->get(route('vendor.packages.edit', $package))
             ->assertOk()
-            ->assertSee('Paket Lama');
+            ->assertSee('Paket Lama')
+            ->assertSee('<option value="'.$this->tendaV1->id.'">Tenda Dome 4P — Tenda Dome</option>', false)
+            ->assertViewHas('package', fn (CampingPackage $loadedPackage) => $loadedPackage->relationLoaded('packageItems')
+                && $loadedPackage->packageItems->contains(fn ($item) => $item->master_item_id === $this->tendaV1->id));
 
         $response = $this->put(route('vendor.packages.update', $package), [
             'name' => 'Paket Baru Diperbarui',
