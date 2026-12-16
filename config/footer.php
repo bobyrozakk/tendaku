@@ -1,6 +1,5 @@
 <?php
 
-// Konfigurasi Footer Tendaku.id
 return [
 
     'image' => 'images/tendaku-footer-forest.jpg',

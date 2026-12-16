@@ -179,7 +179,7 @@
                             <div class="p-4 sm:p-5 hover:bg-wheat-50/30 transition group">
                                 <div class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5 items-center">
                                     {{-- Info Produk --}}
-                                    <div class="col-span-1 md:col-span-5 flex gap-3 sm:gap-4">
+                                    <div class="col-span-1 md:col-span-5 flex gap-10 sm:gap-10">
                                         <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-wheat-100 border border-wheat-200 shrink-0">
                                             <img src="{{ $item['image'] }}"
                                                  alt="{{ $item['name'] }}"
